@@ -127,7 +127,7 @@
     let viewer=null;try{viewer=await PackCloud.account();}catch{}
     const canSeePrivate=pack=>box.dataset.creatorAdmin==='true'||(location.protocol==='file:'&&!!window.localPackUser?.name)||!!(viewer&&!viewer.isAnonymous&&viewer.uid===pack.owner);
     const packs=allPacks.filter(pack=>pack.visibility!=='private'||canSeePrivate(pack));
-    status(box,packs.length?'Choose a pack.':'No packs published yet.');for(const pack of packs){const button=document.createElement('button');button.className='cloud-pack pack-card';const name=document.createElement('span');name.className='pack-name';name.textContent=pack.name;name.title=pack.name;{const cleared=clearedPacks[pack.slug]===true;const star=document.createElement('span');star.className='pack-clear-star'+(cleared?' cleared':'');star.textContent='★';star.setAttribute('role','img');star.setAttribute('aria-label',cleared?'Pack cleared':'Pack not cleared');button._clearStar=star;}button.append(name);if(pack.visibility==='private'){const tag=document.createElement('span');tag.className='pack-private';tag.textContent='PRIVATE — NOT LISTED';button.append(tag);}const thumbnail=document.createElement('img');thumbnail.className='pack-thumbnail';thumbnail.alt='';button.prepend(thumbnail);PackCloud.load(pack.slug).then(data=>{valid(data);const paths=[data.packThumbnail,data.titleBackground].filter(Boolean).flatMap(p=>/^(data:|https:)/.test(p)||/\.[a-z0-9]+$/i.test(p)?[p]:[p+'.png',p+'.jpg',p+'.gif',p+'.webp']);let i=0;thumbnail.onerror=()=>{if(i<paths.length)thumbnail.src=paths[i++];else thumbnail.removeAttribute('src');};if(paths.length)thumbnail.src=paths[i++];}).catch(()=>{});button.onclick=async()=>{sfx();button.disabled=true;status(box,'Loading pack…');try{install(await PackCloud.load(pack.slug));}catch(e){button.disabled=false;status(box,friendly(e));}};const row=document.createElement('div');row.style.position='relative';const shell=document.createElement('div');shell.className='pack-shell';shell.append(button);row.append(shell);const creator=document.createElement('div');creator.className='pack-creator';creator.style.cssText='font-size:9px;line-height:1.4;margin-top:4px;overflow-wrap:anywhere;color:#a4e4fc;';creator.textContent=pack.owner?'Creator: …':'Creator: Unassigned';button.append(creator);if(pack.owner)PackCloud.creatorName(pack.owner).then(name=>{creator.textContent='Creator: '+name;}).catch(()=>{creator.textContent='Creator: Unknown';});
+    status(box,packs.length?'Choose a pack.':'No packs published yet.');for(const pack of packs){const button=document.createElement('button');button.className='cloud-pack pack-card';const name=document.createElement('span');name.className='pack-name';name.textContent=pack.name;name.title=pack.name;{const cleared=clearedPacks[pack.slug]===true;const star=document.createElement('span');star.className='pack-clear-star'+(cleared?' cleared':'');star.textContent='★';star.setAttribute('role','img');star.setAttribute('aria-label',cleared?'Pack cleared':'Pack not cleared');button._clearStar=star;}button.append(name);if(pack.visibility==='private'){const tag=document.createElement('span');tag.className='pack-private';tag.textContent='PRIVATE — NOT LISTED';button.append(tag);}const thumbnail=document.createElement('img');thumbnail.className='pack-thumbnail';thumbnail.alt='';button.prepend(thumbnail);PackCloud.load(pack.slug).then(data=>{valid(data);if(window.PackLevelDownload&&PackLevelDownload.hasFiles(data)){const footer=button.closest('.pack-shell')?.querySelector('.pack-footer');if(footer)footer.insertBefore(PackLevelDownload.button(data,pack.name),footer.querySelector('.pack-clear-star'));}const paths=[data.packThumbnail,data.titleBackground].filter(Boolean).flatMap(p=>/^(data:|https:)/.test(p)||/\.[a-z0-9]+$/i.test(p)?[p]:[p+'.png',p+'.jpg',p+'.gif',p+'.webp']);let i=0;thumbnail.onerror=()=>{if(i<paths.length)thumbnail.src=paths[i++];else thumbnail.removeAttribute('src');};if(paths.length)thumbnail.src=paths[i++];}).catch(()=>{});button.onclick=async()=>{sfx();button.disabled=true;status(box,'Loading pack…');try{install(await PackCloud.load(pack.slug));}catch(e){button.disabled=false;status(box,friendly(e));}};const row=document.createElement('div');row.style.position='relative';const shell=document.createElement('div');shell.className='pack-shell';shell.append(button);row.append(shell);const creator=document.createElement('div');creator.className='pack-creator';creator.style.cssText='font-size:9px;line-height:1.4;margin-top:4px;overflow-wrap:anywhere;color:#a4e4fc;';creator.textContent=pack.owner?'Creator: …':'Creator: Unassigned';button.append(creator);if(pack.owner)PackCloud.creatorName(pack.owner).then(name=>{creator.textContent='Creator: '+name;}).catch(()=>{creator.textContent='Creator: Unknown';});
       const like=document.createElement('button');like.type='button';like.className='pack-like';like.disabled=true;
       const likeImage=document.createElement('img');likeImage.src='images/Like.png';likeImage.alt='';
       const likeCount=document.createElement('span');likeCount.textContent='…';like.append(likeImage,likeCount);const footer=document.createElement('div');footer.className='pack-footer';footer.append(like);if(button._clearStar){footer.append(button._clearStar);delete button._clearStar;}shell.append(footer);
@@ -175,4 +175,91 @@
       else overlay.remove();
     }).catch(e=>status(box,friendly(e)));
   }
+})();
+
+/* Packs that use downloaded level files get a floppy button that saves all their level files in one zip. */
+window.PackLevelDownload = (() => {
+  function files(data) {
+    return (data && data.levelSource === 'local' && Array.isArray(data.levels) ? data.levels : [])
+      .filter(l => l && (l.localLevelData || l.localLevelUrl));
+  }
+
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // A plain (stored, uncompressed) zip: level files are small text.
+  function zip(entries) {
+    const enc = new TextEncoder(), parts = [], central = [];
+    let offset = 0;
+    for (const e of entries) {
+      const name = enc.encode(e.name), data = e.data, crc = crc32(data);
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
+      local.setUint32(14, crc, true); local.setUint32(18, data.length, true); local.setUint32(22, data.length, true);
+      local.setUint16(26, name.length, true);
+      parts.push(local, name, data);
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+      cen.setUint32(16, crc, true); cen.setUint32(20, data.length, true); cen.setUint32(24, data.length, true);
+      cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true);
+      central.push(cen, name);
+      offset += 30 + name.length + data.length;
+    }
+    const size = central.reduce((n, p) => n + p.byteLength, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, size, true); end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end], { type: 'application/zip' });
+  }
+
+  async function downloadAll(data, packName) {
+    const used = {}, entries = [];
+    for (const l of files(data)) {
+      let text = l.localLevelData;
+      if (!text) { const r = await fetch(l.localLevelUrl); if (!r.ok) throw Error('A level file could not be downloaded.'); text = await r.text(); }
+      let name = String(l.localFileName || 'level.mmlv').split(/[\\/]/).pop() || 'level.mmlv';
+      if (used[name]) { const dot = name.lastIndexOf('.'); name = (dot > 0 ? name.slice(0, dot) : name) + ' (' + (++used[name]) + ')' + (dot > 0 ? name.slice(dot) : ''); }
+      else used[name] = 1;
+      entries.push({ name, data: new TextEncoder().encode(text) });
+    }
+    const url = URL.createObjectURL(zip(entries));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = (String(packName || 'level pack').replace(/[\\/:*?"<>|]+/g, '').trim() || 'level pack') + ' levels.zip';
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  function button(data, packName) {
+    const count = files(data).length;
+    const btn = document.createElement('img');
+    btn.src = 'images/Floppy.png';
+    btn.alt = 'Download level files';
+    btn.title = 'Download all ' + count + ' level files';
+    btn.setAttribute('role', 'button');
+    btn.tabIndex = 0;
+    btn.style.cssText = 'width:24px;height:24px;margin-left:auto;cursor:pointer;image-rendering:pixelated;';
+    const go = async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (btn.dataset.busy) return;
+      if (!confirm('Download all ' + count + ' level files from "' + packName + '"?')) return;
+      btn.dataset.busy = '1'; btn.style.opacity = '0.5';
+      try { await downloadAll(data, packName); }
+      catch (err) { alert(err.message || 'The level files could not be downloaded.'); }
+      finally { delete btn.dataset.busy; btn.style.opacity = ''; }
+    };
+    btn.addEventListener('click', go);
+    btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+    return btn;
+  }
+
+  return { hasFiles: data => files(data).length > 0, button, downloadAll };
 })();

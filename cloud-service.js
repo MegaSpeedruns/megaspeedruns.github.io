@@ -166,7 +166,11 @@ window.PackCloud = (() => {
         if(response.status===404)continue;
         if(!response.ok)throw Error('Could not check shared files. Please try again.');
         collect(await response.json(),target);
-      }catch(e){if(e.code!=='storage/object-not-found')throw e;}
+      }catch(e){
+        // Another creator's private pack can't be read by this user; it can't block this delete.
+        if(e.code==='storage/unauthorized'&&key!==targetKey&&record.visibility==='private')continue;
+        if(e.code!=='storage/object-not-found')throw e;
+      }
     }
     async function gather(path){const result=await s.storage.listAll(s.storage.ref(s.bucket,path));result.items.forEach(item=>candidates.add(item.fullPath));for(const prefix of result.prefixes)await gather(prefix.fullPath);}
     await gather('levelPackCreator/'+slug);
