@@ -437,6 +437,18 @@ body.chroma-key::after{content:'';position:fixed;inset:0;background:#080000;z-in
     </div>
   </div>
 
+  <!-- DOWNLOAD LEVEL FILES MODAL -->
+  <div class="overlay" id="dl-modal">
+    <div class="modal-box">
+      <button type="button" class="menu-close" aria-label="Close menu" onclick="document.getElementById('dl-cancel').click()">&times;</button>
+      <h2>LEVEL FILES</h2>
+      <div class="modal-btns">
+        <button class="mbtn" id="dl-all">DOWNLOAD ALL LEVEL FILES</button>
+        <button class="mbtn plain" id="dl-cancel">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
   <!-- LEVEL EDITOR MODAL (edit mode) -->
   <div class="overlay" id="edit-modal">
     <div class="modal-box">
@@ -531,7 +543,7 @@ body.chroma-key::after{content:'';position:fixed;inset:0;background:#080000;z-in
 <!-- ======= editable pack config (JSON inside pack.js) ======= -->
 <script src="default-pack.js?v=ccb94ee7"></script>
 <script>if(location.protocol==='file:')document.write('<script src="user"><\/script>');</script>
-<script src="cloud-service.js?v=9bd7a260"></script>
+<script src="cloud-service.js?v=4d15deb8"></script>
 <script>
 /* ============================ config ============================ */
 const settingsTabs=[...document.querySelectorAll('.settings-tabs [role="tab"]')];
@@ -874,7 +886,30 @@ function sfx(){
 }
 
 /* ============================ apply config ============================ */
+// MMLV packs: a floppy at the bottom right of the stage select downloads every level file.
+function refreshFloppy(){
+  const wrap=$('#screen-select .sel-wrap');if(!wrap||!window.PackLevelDownload)return;
+  $('#sel-floppy')?.remove();
+  if(PackLevelDownload.hasFiles(CONFIG)){wrap.append(PackLevelDownload.button(CONFIG,CONFIG.packName||'level pack'));requestAnimationFrame(alignFloppy);}
+}
+// Its bottom edge lines up with the bottom of the weapon icons.
+window.askDownloadAll=()=>new Promise(res=>{
+  const m=$('#dl-modal'),done=v=>{m.classList.remove('open');$('#dl-all').onclick=$('#dl-cancel').onclick=null;sfx();res(v);};
+  $('#dl-all').onclick=()=>done(true);$('#dl-cancel').onclick=()=>done(false);
+  sfx();m.classList.add('open');$('#dl-all').focus();
+});
+function alignFloppy(){
+  const floppy=$('#sel-floppy'),wrap=$('#screen-select .sel-wrap'),row=$('#weapon-row');if(!floppy||!wrap)return;
+  const icon=row&&!row.hidden&&row.querySelector('.weapon-icon');
+  if(!icon){floppy.style.bottom='8px';return;}
+  const r=icon.getBoundingClientRect();
+  floppy.style.width=r.width+'px';floppy.style.height=r.height+'px';
+  floppy.style.bottom=(wrap.getBoundingClientRect().bottom-r.bottom)+'px';
+}
+if(window.ResizeObserver)new ResizeObserver(()=>alignFloppy()).observe(document.querySelector('#equipment-row')||document.body);
+window.addEventListener('resize',alignFloppy);
 function applyConfig(){
+  refreshFloppy();
   for(const key of ['wilyIcon','wily2Icon'])if(typeof CONFIG[key]==='string')CONFIG[key]=CONFIG[key].replace(/^images\/wilyicons\/[^/]+ Plates\/([^/]+)$/,'images/wilyicons/$1');
   if(CONFIG.customBorder)inspectCustomBorder();
   document.body.classList.toggle('title-off',!CONFIG.showTitle);
@@ -1551,7 +1586,7 @@ function serializePack(){
     showTankTracker:CONFIG.showTankTracker??CONFIG.showTanks,showTanks:CONFIG.showTanks, tankLevels:CONFIG.tankLevels,
     showWeapons:CONFIG.showWeapons, weaponCount:CONFIG.weaponCount, weapons:CONFIG.weapons,
     victoryBackground:CONFIG.victoryBackground, victoryCredits:CONFIG.victoryCredits, victoryText:CONFIG.victoryText, showVictoryText:CONFIG.showVictoryText,
-    gridMode:CONFIG.gridMode||'standard',introEnabled:!!CONFIG.introEnabled,midwayCount:CONFIG.midwayCount||0,midwayAfter:CONFIG.midwayAfter,levelCount:CONFIG.levelCount, wilyStageCount:CONFIG.wilyStageCount, gridSlotsVersion:1,
+    gridMode:CONFIG.gridMode||'standard',introEnabled:!!CONFIG.introEnabled,midwayCount:CONFIG.midwayCount||0,midwayAfter:CONFIG.midwayAfter,takeoverEnabled:!!CONFIG.takeoverEnabled,takeovers:(CONFIG.takeovers||[]).map(t=>({slot:t.slot,after:t.after})),levelCount:CONFIG.levelCount, wilyStageCount:CONFIG.wilyStageCount, gridSlotsVersion:1,
     levels:CONFIG.levels.map(l=>({buttonLabel:l.buttonLabel,id:l.id,name:l.name,short:l.short,image:l.image,mugshotNumber:l.mugshotNumber,customMugshot:l.customMugshot,localFileName:l.localFileName,localLevelData:l.localLevelData,localLevelUrl:l.localLevelUrl}))
   };
   return 'window.LEVEL_PACK = '+JSON.stringify(cfg,null,2)+';\n';
@@ -1574,6 +1609,7 @@ function backFromCurrentScreen(){
   const menus=[...document.querySelectorAll('.overlay.open,.cloud-dialog')];
   if(menus.length){const menu=menus[menus.length-1];
     if(menu.id==='stage-modal'){sfx();closeModal();}
+    else if(menu.id==='dl-modal'){$('#dl-cancel').click();}
     else if(menu.id==='edit-modal'){$('#ed-done').click();}
     else if(menu.id==='pack-modal'){sfx();closePackSettings();}
     else if(menu.classList.contains('cloud-dialog')){menu.querySelector('.cloud-close')?.click();}
@@ -1693,7 +1729,7 @@ $('#opt-music').addEventListener('click',()=>{state.music=!optMusic();playerAudi
 
 applyConfig();
 </script>
-<script src="cloud-ui.js?v=1475ea7b"></script>
+<script src="cloud-ui.js?v=0100432d"></script>
 <script>
 if(location.protocol==='https:'&&'serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register(new URL('pack-assets-sw.js',document.baseURI),{updateViaCache:'none'}).catch(error=>console.warn('Asset cache unavailable',error));});}
 </script>
