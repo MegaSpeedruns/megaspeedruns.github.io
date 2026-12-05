@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- cache-policy -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat - Mega Speedruns</title>
+<script>
+    // Chat.html?embed=1 is the chat popout shown on every page.
+    if (/[?&]embed=1(&|$)/.test(location.search)) {
+        document.documentElement.classList.add("chat-embed");
+        document.write('<base target="_top">');
+    }
+</script>
+<link rel="stylesheet" href="styles.css?v=32c84b93">
+<link rel="shortcut icon" type="image/x-icon" href="Mega%20Speedruns_files/logo.png" />
+<style>
+    body {
+        background: linear-gradient(135deg, #0f172a 0%, #1a1f35 100%);
+        min-height: 100vh;
+    }
+    main {
+        max-width: 1100px;
+        margin: 1.5rem auto;
+        padding: 0 1rem 2rem;
+    }
+    #login-warning, .chat-notice {
+        color: #ff5555;
+        font-weight: bold;
+        text-align: center;
+        background: linear-gradient(135deg, #271d2e 0%, #221a2b 100%);
+        padding: 1rem;
+        border-radius: 8px;
+        border-left: 3px solid #ff5555;
+        margin-bottom: 1rem;
+    }
+    #chat-app {
+        display: flex;
+        height: calc(100vh - 220px);
+        min-height: 460px;
+        background: linear-gradient(135deg, #1a2436 0%, #131d2f 100%);
+        border: 1px solid #334155;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    #chat-sidebar {
+        flex: 0 0 280px;
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid #334155;
+        background: rgba(10, 16, 29, 0.55);
+        min-width: 0;
+    }
+    .sidebar-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1px solid #334155;
+        font-weight: 700;
+    }
+    #chat-list { flex: 1; overflow-y: auto; }
+    .chat-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+    .chat-row:hover { background-color: rgba(255, 255, 255, 0.04); }
+    .chat-row.active { background-color: rgba(37, 99, 235, 0.22); }
+    .chat-avatar {
+        flex: 0 0 38px;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 2px solid var(--c, #2563eb);
+        box-sizing: border-box;
+    }
+    .group-avatar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #1e3a8a;
+        color: #dbeafe;
+        font-weight: 700;
+        font-size: 0.85em;
+    }
+    .chat-row-info { flex: 1; min-width: 0; }
+    .chat-row-name {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .chat-row.unread .chat-row-name { color: #fff; font-weight: 800; }
+    .chat-row-sub { color: #64748b; font-size: 0.75em; }
+    #chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    #chat-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-bottom: 1px solid #334155;
+    }
+    #chat-header .head-info { flex: 1; min-width: 0; }
+    #chat-title {
+        font-weight: 700;
+        font-size: 1.1em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #chat-members {
+        color: #94a3b8;
+        font-size: 0.8em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #message-list {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        padding: 6px 14px 12px;
+    }
+    .day-divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 14px 0 4px;
+        color: #94a3b8;
+        font-size: 0.75em;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+    .day-divider::before, .day-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #334155;
+    }
+    .msg {
+        display: flex;
+        gap: 10px;
+        padding: 2px 6px;
+        border-radius: 6px;
+        flex-shrink: 0;
+    }
+    .msg:hover { background-color: rgba(255, 255, 255, 0.04); }
+    .msg.first { margin-top: 10px; }
+    .msg-gutter { flex: 0 0 36px; text-align: center; }
+    .msg-gutter img {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 1px solid var(--c, #2563eb);
+        box-sizing: border-box;
+    }
+    .msg-gutter .hover-time {
+        visibility: hidden;
+        color: #64748b;
+        font-size: 0.62em;
+        line-height: 1.9em;
+        white-space: nowrap;
+    }
+    .msg:hover .hover-time { visibility: visible; }
+    .msg-main { flex: 1; min-width: 0; }
+    .msg-head a {
+        color: var(--c, #2563eb);
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .msg-head .msg-date { color: #64748b; font-size: 0.75em; margin-left: 8px; }
+    .msg-text { color: #d5dbe5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .msg .remove-btn { visibility: hidden; align-self: center; }
+    .msg:hover .remove-btn { visibility: visible; }
+    #compose-row {
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+        padding: 10px 14px;
+        border-top: 1px solid #334155;
+    }
+    textarea, input[type="text"] {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.6rem;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background-color: rgba(255, 255, 255, 0.06);
+        color: #fff;
+        font-family: inherit;
+        font-size: 0.9em;
+    }
+    #compose-input { flex: 1; min-height: 42px; max-height: 140px; resize: none; }
+    button {
+        padding: 9px 14px;
+        border: none;
+        border-radius: 8px;
+        background-color: #2563eb;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.2s ease;
+        font-family: inherit;
+        font-size: 0.85em;
+        white-space: nowrap;
+    }
+    button:hover { background-color: #1e3a8a; }
+    button:disabled { opacity: 0.6; cursor: default; }
+    .secondary-btn { background-color: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+    .secondary-btn:hover { background-color: rgba(148, 163, 184, 0.35); }
+    .remove-btn {
+        background-color: rgba(148, 163, 184, 0.25);
+        color: #cbd5e1;
+        border: 1px solid rgba(148, 163, 184, 0.5);
+        border-radius: 999px;
+        padding: 0;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+    }
+    .remove-btn:hover { background-color: rgba(148, 163, 184, 0.4); }
+    .empty-state { color: #94a3b8; font-style: italic; text-align: center; margin: auto; padding: 1rem; }
+    #picker { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    #picker h2 { margin: 0; font-size: 1.1em; }
+    #picker-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 6px 3px 10px;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.25);
+        border: 1px solid rgba(37, 99, 235, 0.5);
+        font-size: 0.85em;
+    }
+    #picker-results { border: 1px solid #334155; border-radius: 8px; max-height: 260px; overflow-y: auto; }
+    .user-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; }
+    .user-row:hover { background-color: rgba(255, 255, 255, 0.05); }
+    .user-row.disabled { opacity: 0.45; cursor: default; }
+    .user-row img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+    .user-row small { color: #94a3b8; }
+    .picker-actions { display: flex; align-items: center; gap: 10px; }
+    #picker-status { font-size: 0.85em; color: #ff9d94; }
+    .back-btn { display: none; padding: 6px 10px; }
+    .sidebar-top .top-buttons { display: flex; gap: 6px; }
+    /* Popout layout: one column, list or chat. */
+    html.chat-embed, html.chat-embed body { background: #131d2f; min-height: 0; height: 100%; margin: 0; overflow: hidden; }
+    html.chat-embed header, html.chat-embed footer, html.chat-embed #popout-btn { display: none; }
+    html.chat-embed main { max-width: none; margin: 0; padding: 0; height: 100%; }
+    html.chat-embed #login-warning { margin: 10px; }
+    html.chat-embed #chat-app { height: 100vh; min-height: 0; border: none; border-radius: 0; }
+    html.chat-embed #chat-sidebar { flex: 1 1 auto; border-right: none; }
+    html.chat-embed #chat-main { display: none; }
+    html.chat-embed #chat-app.in-chat #chat-sidebar { display: none; }
+    html.chat-embed #chat-app.in-chat #chat-main { display: flex; }
+    html.chat-embed .back-btn { display: inline-flex; }
+    html.chat-embed #chat-header { padding: 8px 10px; gap: 6px; }
+    html.chat-embed #chat-header .secondary-btn { padding: 6px 9px; }
+    html.chat-embed #message-list { padding: 4px 8px 10px; }
+    html.chat-embed #compose-row { padding: 8px 10px; }
+    @media (max-width: 720px) {
+        #chat-app { flex-direction: column; height: auto; }
+        #chat-sidebar { flex: 0 0 auto; max-height: 220px; border-right: none; border-bottom: 1px solid #334155; }
+        #chat-main { min-height: 420px; }
+    }
+</style>
+</head>
+<body>
+    <header>
+        <div class="header-container">
+            <div class="logo">
+                <img src="Mega%20Speedruns_files/logo.png" alt="Mega Speedruns Logo">
+                <span class="logo-text">Mega Speedruns</span>
+            </div>
+            <nav class="nav-wrapper">
+                <ul>
+                    <li><a href="index.html" class="nav-link">Home</a></li>
+                    <li><a href="MSTLP.html" class="nav-link">Level Packs</a></li>
+                    <li><a href="MMMLevels.html" class="nav-link">MMM Levels</a></li>
+                    <li><a href="Speedruns.html" class="nav-link">Speedruns</a></li>
+                    <li><a href="Forum.html" class="nav-link">Forums</a></li>
+                    <li><a href="Creator.html" class="nav-link">Creator</a></li>
+                    <li><a href="Users.html" class="nav-link">Users</a></li>
+                    <li><a id="login" href="Login.html" class="nav-link">Login</a></li>
+                    <li id="messages-nav-item" style="display:none;"><a href="Messages.html" class="nav-link">Messages</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div id="login-warning" style="display:none;">Please log in to chat.</div>
+
+        <div id="chat-app" style="display:none;">
+            <aside id="chat-sidebar">
+                <div class="sidebar-top">
+                    <span>Chats</span>
+                    <span class="top-buttons">
+                        <button type="button" id="popout-btn" class="secondary-btn" title="Keep chat open in a window on every page">Pop out</button>
+                        <button type="button" id="new-chat-btn">New chat</button>
+                    </span>
+                </div>
+                <div id="chat-list"></div>
+            </aside>
+
+            <section id="chat-main">
+                <div id="chat-placeholder" class="empty-state">Pick a chat or start a new one.</div>
+
+                <div id="picker" style="display:none;">
+                    <h2 id="picker-title">New chat</h2>
+                    <input type="text" id="picker-name" maxlength="60" placeholder="Group name (optional)">
+                    <div id="picker-chips"></div>
+                    <input type="text" id="picker-search" placeholder="Search users...">
+                    <div id="picker-results"></div>
+                    <div class="picker-actions">
+                        <button type="button" id="picker-confirm">Create</button>
+                        <button type="button" id="picker-cancel" class="secondary-btn">Cancel</button>
+                        <span id="picker-status"></span>
+                    </div>
+                </div>
+
+                <div id="chat-view" style="display:none; flex:1; flex-direction:column; min-height:0;">
+                    <div id="chat-header">
+                        <button type="button" id="back-btn" class="secondary-btn back-btn" title="All chats">&lsaquo;</button>
+                        <div class="head-info">
+                            <div id="chat-title"></div>
+                            <div id="chat-members"></div>
+                        </div>
+                        <button type="button" id="add-people-btn" class="secondary-btn">Add people</button>
+                        <button type="button" id="leave-btn" class="secondary-btn">Leave</button>
+                    </div>
+                    <div id="chat-locked" class="chat-notice" style="display:none; margin:14px;">This chat can't be unlocked on this device.</div>
+                    <div id="message-list"></div>
+                    <div id="compose-row">
+                        <textarea id="compose-input" placeholder="Write a message..."></textarea>
+                        <button id="send-btn" type="button">Send</button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer>
+        <div class="footer-content">
+            <p>&copy; 2022 Mega Speedruns. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+    <script src="auth.js?v=14f80289"></script>
+    <script src="dm-crypto.js?v=f352913a"></script>
+    <script src="nav.js?v=46e56688"></script>
+
+    <script>
+    const DEFAULT_AVATAR = "Default_Avatar.png";
+    const $ = (id) => document.getElementById(id);
+
+    const loginWarning = $("login-warning");
+    const chatApp = $("chat-app");
+    const chatList = $("chat-list");
+    const placeholder = $("chat-placeholder");
+    const picker = $("picker");
+    const chatView = $("chat-view");
+    const messageList = $("message-list");
+    const composeInput = $("compose-input");
+    const sendBtn = $("send-btn");
+
+    const EMBED = document.documentElement.classList.contains("chat-embed");
+    const LEGACY = "dm:";     // old direct messages (dmThreads) show as chats with this id prefix
+    const isLegacy = (chatId) => chatId.startsWith(LEGACY);
+
+    let me = null;
+    let indexRef = null;
+    let dmIndexRef = null;
+    let imEntries = {};
+    let dmEntries = {};
+    let indexEntries = {};
+    let allUsers = null;
+    const profiles = {};
+    const chatInfo = {};      // chatId -> { meta, members: [uid] }
+    let listToken = 0;
+
+    let active = null;        // { id, key, members, messagesRef, membersRef, unreadRef }
+    let renderQueue = Promise.resolve();
+    let pendingUnread = false;
+
+    let pickerMode = "new";   // "new" or "add"
+    let pickerSelected = [];
+
+    /* ---------- people ---------- */
+
+    function toProfile(uid, data) {
+        data = data || {};
+        const color = data.usernameColor ? (String(data.usernameColor).startsWith("#") ? data.usernameColor : "#" + data.usernameColor) : "#64748b";
+        return {
+            uid: uid,
+            username: data.username || "Unknown user",
+            color: color,
+            image: data.profileImageURL || DEFAULT_AVATAR,
+            publicKey: data.publicKey || null
+        };
+    }
+
+    async function getProfile(uid) {
+        if (profiles[uid]) return profiles[uid];
+        try {
+            const snap = await db.ref("users/" + uid).once("value");
+            profiles[uid] = toProfile(uid, snap.val());
+        } catch (err) {
+            console.error("Failed to load profile for", uid, err);
+            return toProfile(uid, null);
+        }
+        return profiles[uid];
+    }
+
+    async function loadAllUsers() {
+        if (allUsers) return allUsers;
+        const snap = await db.ref("users").once("value");
+        const list = [];
+        snap.forEach(child => {
+            const profile = toProfile(child.key, child.val());
+            profiles[child.key] = profile;
+            if (child.val() && child.val().username) list.push(profile);
+        });
+        list.sort((a, b) => a.username.localeCompare(b.username));
+        allUsers = list;
+        return list;
+    }
+
+    /* ---------- chat list ---------- */
+
+    function mergeEntries() {
+        indexEntries = Object.assign({}, imEntries);
+        Object.keys(dmEntries).forEach(conv => {
+            const entry = Object.assign({}, dmEntries[conv]);
+            if (!entry.otherUID) entry.otherUID = conv.split("_").find(uid => uid !== me);
+            indexEntries[LEGACY + conv] = entry;
+        });
+    }
+
+    async function getChatInfo(chatId, refresh) {
+        if (chatInfo[chatId] && !refresh) return chatInfo[chatId];
+        if (isLegacy(chatId)) {
+            const entry = indexEntries[chatId] || {};
+            const other = entry.otherUID || chatId.slice(LEGACY.length).split("_").find(uid => uid !== me);
+            chatInfo[chatId] = { meta: { isGroup: false, legacy: true }, members: [me, other] };
+            return chatInfo[chatId];
+        }
+        const [metaSnap, membersSnap] = await Promise.all([
+            db.ref("imChats/" + chatId + "/meta").once("value"),
+            db.ref("imChats/" + chatId + "/members").once("value")
+        ]);
+        chatInfo[chatId] = { meta: metaSnap.val() || {}, members: Object.keys(membersSnap.val() || {}) };
+        return chatInfo[chatId];
+    }
+
+    async function chatTitle(info) {
+        if (info.meta.name) return info.meta.name;
+        const others = info.members.filter(uid => uid !== me);
+        if (others.length === 0) return "Just you";
+        const names = await Promise.all(others.map(async uid => (await getProfile(uid)).username));
+        return names.join(", ");
+    }
+
+    function avatarEl(info, otherProfile) {
+        if (!info.meta.isGroup && otherProfile) {
+            const img = document.createElement("img");
+            img.className = "chat-avatar";
+            img.src = otherProfile.image;
+            img.style.setProperty("--c", otherProfile.color);
+            img.onerror = () => { img.onerror = null; img.src = DEFAULT_AVATAR; };
+            return img;
+        }
+        const div = document.createElement("div");
+        div.className = "chat-avatar group-avatar";
+        div.textContent = String(info.members.length);
+        div.title = info.members.length + " members";
+        return div;
+    }
+
+    async function renderChatList() {
+        const token = ++listToken;
+        const ids = Object.keys(indexEntries).sort((a, b) => (indexEntries[b].updatedAt || 0) - (indexEntries[a].updatedAt || 0));
+        const rows = [];
+        for (const chatId of ids) {
+            let info;
+            try {
+                info = await getChatInfo(chatId);
+            } catch (err) {
+                // No longer a member of this chat: drop it from the list.
+                if (!isLegacy(chatId)) db.ref("imIndex/" + me + "/" + chatId).remove().catch(() => {});
+                continue;
+            }
+            const title = await chatTitle(info);
+            const others = info.members.filter(uid => uid !== me);
+            const otherProfile = others.length === 1 ? await getProfile(others[0]) : null;
+            if (token !== listToken) return;
+
+            const entry = indexEntries[chatId];
+            const unread = Number(entry.unread) || 0;
+            const row = document.createElement("div");
+            row.className = "chat-row" + (active && active.id === chatId ? " active" : "") + (unread ? " unread" : "");
+            row.appendChild(avatarEl(info, otherProfile));
+
+            const infoEl = document.createElement("div");
+            infoEl.className = "chat-row-info";
+            const nameEl = document.createElement("div");
+            nameEl.className = "chat-row-name";
+            nameEl.textContent = title;
+            const subEl = document.createElement("div");
+            subEl.className = "chat-row-sub";
+            subEl.textContent = SiteDates.short(entry.updatedAt);
+            infoEl.appendChild(nameEl);
+            infoEl.appendChild(subEl);
+            row.appendChild(infoEl);
+
+            if (unread) {
+                const badge = document.createElement("span");
+                badge.className = "nav-badge";
+                badge.textContent = unread > 99 ? "99+" : String(unread);
+                row.appendChild(badge);
+            }
+            row.addEventListener("click", () => openChat(chatId));
+            rows.push(row);
+        }
+        if (token !== listToken) return;
+        chatList.innerHTML = rows.length ? "" : "<p class='empty-state'>No chats yet.</p>";
+        rows.forEach(row => chatList.appendChild(row));
+    }
+
+    /* ---------- open chat ---------- */
+
+    function showPane(pane) {
+        placeholder.style.display = pane === "placeholder" ? "" : "none";
+        picker.style.display = pane === "picker" ? "flex" : "none";
+        chatView.style.display = pane === "chat" ? "flex" : "none";
+        chatApp.classList.toggle("in-chat", pane !== "placeholder");
+        if (EMBED) {
+            try {
+                if (pane === "chat" && active) localStorage.setItem("chatPopoutChat", active.id);
+                else if (pane === "placeholder") localStorage.removeItem("chatPopoutChat");
+            } catch (err) { /* storage unavailable */ }
+        }
+    }
+
+    function closeActive() {
+        if (!active) return;
+        if (active.messagesRef) active.messagesRef.off();
+        if (active.membersRef) active.membersRef.off();
+        if (active.unreadRef) active.unreadRef.off();
+        active = null;
+        pendingUnread = false;
+    }
+
+    function clearUnread() {
+        if (!active || !pendingUnread || document.hidden || window.__chatPopoutHidden) return;
+        pendingUnread = false;
+        active.unreadRef.set(0).catch(err => console.error("Failed to clear unread count:", err));
+    }
+    document.addEventListener("visibilitychange", clearUnread);
+    window.addEventListener("chatpopout:shown", clearUnread);
+
+    async function renderHeader() {
+        if (!active) return;
+        const info = chatInfo[active.id];
+        $("chat-title").textContent = await chatTitle(info);
+        const names = await Promise.all(info.members.map(async uid => (await getProfile(uid)).username));
+        $("chat-members").textContent = info.meta.isGroup ? info.members.length + " members: " + names.join(", ") : "";
+        $("add-people-btn").style.display = info.meta.isGroup ? "" : "none";
+        $("leave-btn").style.display = info.meta.isGroup ? "" : "none";
+    }
+
+    async function openChat(chatId) {
+        closeActive();
+        showPane("chat");
+        messageList.innerHTML = "";
+        $("chat-locked").style.display = "none";
+        $("compose-row").style.display = "none";
+        $("chat-title").textContent = "Loading...";
+        $("chat-members").textContent = "";
+
+        const current = { id: chatId, key: null, keys: null, lastDay: null, lastSender: null, lastTime: 0 };
+        if (isLegacy(chatId)) {
+            const conv = chatId.slice(LEGACY.length);
+            current.base = "dmThreads/" + conv;
+            current.indexPath = (uid) => "dmIndex/" + uid + "/" + conv;
+        } else {
+            current.base = "imChats/" + chatId;
+            current.indexPath = (uid) => "imIndex/" + uid + "/" + chatId;
+        }
+        active = current;
+        showPane("chat");
+        renderChatList();
+
+        try {
+            const info = await getChatInfo(chatId, true);
+            if (isLegacy(chatId)) {
+                const otherKey = await DMCrypto.getPublicKeyFor(info.members[1]);
+                if (!otherKey) throw new Error("Other user has no public key");
+                current.keys = await DMCrypto.deriveSharedKeys(me, otherKey);
+                current.key = current.keys[0];
+            } else {
+                const wrappedSnap = await db.ref("imChats/" + chatId + "/keys/" + me).once("value");
+                if (active !== current) return;
+                if (!wrappedSnap.exists()) throw new Error("No key stored for this member");
+                current.key = await DMCrypto.unwrapChatKey(me, wrappedSnap.val());
+            }
+        } catch (err) {
+            console.error("Failed to open chat:", err);
+            if (active !== current) return;
+            if (chatInfo[chatId]) renderHeader();
+            $("chat-locked").style.display = "block";
+            return;
+        }
+        if (active !== current) return;
+
+        $("compose-row").style.display = "flex";
+        renderHeader();
+
+        if (!isLegacy(chatId)) {
+            current.membersRef = db.ref("imChats/" + chatId + "/members");
+            current.membersRef.on("value", (snap) => {
+                chatInfo[chatId].members = Object.keys(snap.val() || {});
+                if (active === current) renderHeader();
+            });
+        }
+
+        current.unreadRef = db.ref(current.indexPath(me) + "/unread");
+        current.unreadRef.on("value", (snap) => {
+            pendingUnread = (Number(snap.val()) || 0) > 0;
+            clearUnread();
+        });
+
+        renderQueue = Promise.resolve();
+        current.messagesRef = db.ref(current.base + "/messages").limitToLast(300);
+        current.messagesRef.on("child_added", (snap) => {
+            // Queued so messages always appear in the order they were sent.
+            renderQueue = renderQueue.then(() => addMessage(current, snap)).catch(err => console.error("Failed to show message:", err));
+        });
+        current.messagesRef.on("child_removed", (snap) => {
+            const el = messageList.querySelector('[data-key="' + snap.key + '"]');
+            if (el) el.remove();
+        });
+        if (!window.__chatPopoutHidden) composeInput.focus();
+    }
+
+    async function addMessage(chat, snap) {
+        const msg = snap.val() || {};
+        let text;
+        try {
+            text = chat.keys
+                ? await DMCrypto.decryptWithAny(chat.keys, msg.ciphertext, msg.iv)
+                : await DMCrypto.decryptText(chat.key, msg.ciphertext, msg.iv);
+        } catch (err) {
+            text = "(couldn't decrypt this message)";
+        }
+        const profile = await getProfile(msg.senderUID);
+        if (active !== chat) return;
+
+        const nearBottom = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight < 120;
+        const day = SiteDates.day(msg.timestamp);
+        if (day !== chat.lastDay) {
+            const divider = document.createElement("div");
+            divider.className = "day-divider";
+            divider.textContent = day;
+            messageList.appendChild(divider);
+            chat.lastDay = day;
+            chat.lastSender = null;
+        }
+
+        // A new header starts when the sender changes or after a 5 minute gap.
+        const first = chat.lastSender !== msg.senderUID || (msg.timestamp - chat.lastTime) > 5 * 60 * 1000;
+        chat.lastSender = msg.senderUID;
+        chat.lastTime = msg.timestamp || 0;
+
+        const item = document.createElement("div");
+        item.className = "msg" + (first ? " first" : "");
+        item.dataset.key = snap.key;
+        item.style.setProperty("--c", profile.color);
+        item.title = SiteDates.full(msg.timestamp);
+
+        const gutter = document.createElement("div");
+        gutter.className = "msg-gutter";
+        if (first) {
+            const img = document.createElement("img");
+            img.src = profile.image;
+            img.alt = "";
+            img.onerror = () => { img.onerror = null; img.src = DEFAULT_AVATAR; };
+            gutter.appendChild(img);
+        } else {
+            const time = document.createElement("span");
+            time.className = "hover-time";
+            time.textContent = SiteDates.time(msg.timestamp);
+            gutter.appendChild(time);
+        }
+
+        const main = document.createElement("div");
+        main.className = "msg-main";
+        if (first) {
+            const head = document.createElement("div");
+            head.className = "msg-head";
+            const name = document.createElement("a");
+            name.href = "Profile.html?uid=" + encodeURIComponent(msg.senderUID);
+            name.textContent = profile.username;
+            const date = document.createElement("span");
+            date.className = "msg-date";
+            date.textContent = SiteDates.full(msg.timestamp);
+            head.appendChild(name);
+            head.appendChild(date);
+            main.appendChild(head);
+        }
+        const body = document.createElement("div");
+        body.className = "msg-text";
+        body.textContent = text;
+        main.appendChild(body);
+
+        item.appendChild(gutter);
+        item.appendChild(main);
+
+        if (msg.senderUID === me) {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "remove-btn";
+            delBtn.textContent = "×";
+            delBtn.title = "Delete message";
+            delBtn.onclick = async () => {
+                if (!confirm("Delete this message?")) return;
+                try {
+                    await db.ref(chat.base + "/messages/" + snap.key).remove();
+                } catch (err) {
+                    console.error("Failed to delete message:", err);
+                    alert("Failed to delete message. Try again.");
+                }
+            };
+            item.appendChild(delBtn);
+        }
+
+        messageList.appendChild(item);
+        if (nearBottom || msg.senderUID === me) messageList.scrollTop = messageList.scrollHeight;
+    }
+
+    /* ---------- send ---------- */
+
+    async function sendMessage() {
+        const chat = active;
+        const text = composeInput.value.trim();
+        if (!chat || !chat.key || !text) return;
+        sendBtn.disabled = true;
+        try {
+            const { ciphertext, iv } = await DMCrypto.encryptText(chat.key, text);
+            const now = Date.now();
+            await db.ref(chat.base + "/messages").push({ senderUID: me, ciphertext, iv, timestamp: now });
+            composeInput.value = "";
+
+            // Bump the chat in everyone's list; everyone else's unread number goes up by one.
+            const updates = {};
+            const members = chatInfo[chat.id].members;
+            members.forEach(uid => {
+                updates[chat.indexPath(uid) + "/updatedAt"] = now;
+                if (uid !== me) updates[chat.indexPath(uid) + "/unread"] = firebase.database.ServerValue.increment(1);
+                if (isLegacy(chat.id)) updates[chat.indexPath(uid) + "/otherUID"] = members.find(other => other !== uid);
+            });
+            await db.ref().update(updates);
+        } catch (err) {
+            console.error("Failed to send message:", err);
+            alert("Failed to send message. Please try again.");
+        } finally {
+            sendBtn.disabled = false;
+            composeInput.focus();
+        }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    composeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    /* ---------- new chat / add people ---------- */
+
+    function renderPicker() {
+        const chips = $("picker-chips");
+        chips.innerHTML = "";
+        pickerSelected.forEach(profile => {
+            const chip = document.createElement("span");
+            chip.className = "chip";
+            chip.textContent = profile.username;
+            const x = document.createElement("button");
+            x.type = "button";
+            x.className = "remove-btn";
+            x.textContent = "×";
+            x.onclick = () => {
+                pickerSelected = pickerSelected.filter(p => p.uid !== profile.uid);
+                renderPicker();
+            };
+            chip.appendChild(x);
+            chips.appendChild(chip);
+        });
+
+        const term = $("picker-search").value.trim().toLowerCase();
+        const existing = pickerMode === "add" && active ? chatInfo[active.id].members : [me];
+        const results = $("picker-results");
+        results.innerHTML = "";
+        (allUsers || [])
+            .filter(p => !existing.includes(p.uid) && !pickerSelected.some(s => s.uid === p.uid))
+            .filter(p => !term || p.username.toLowerCase().includes(term))
+            .slice(0, 50)
+            .forEach(profile => {
+                const row = document.createElement("div");
+                row.className = "user-row" + (profile.publicKey ? "" : " disabled");
+                const img = document.createElement("img");
+                img.src = profile.image;
+                img.alt = "";
+                img.onerror = () => { img.onerror = null; img.src = DEFAULT_AVATAR; };
+                const name = document.createElement("span");
+                name.textContent = profile.username;
+                name.style.color = profile.color;
+                row.appendChild(img);
+                row.appendChild(name);
+                if (!profile.publicKey) {
+                    const note = document.createElement("small");
+                    note.textContent = "needs to log in again first";
+                    row.appendChild(note);
+                } else {
+                    row.onclick = () => {
+                        pickerSelected.push(profile);
+                        $("picker-search").value = "";
+                        renderPicker();
+                    };
+                }
+                results.appendChild(row);
+            });
+        if (!results.children.length) results.innerHTML = "<p class='empty-state'>No users found.</p>";
+
+        $("picker-name").style.display = pickerMode === "new" && pickerSelected.length > 1 ? "" : "none";
+        $("picker-confirm").textContent = pickerMode === "add" ? "Add" : (pickerSelected.length > 1 ? "Create group" : "Start chat");
+        $("picker-confirm").disabled = pickerSelected.length === 0;
+    }
+
+    async function openPicker(mode) {
+        pickerMode = mode;
+        pickerSelected = [];
+        $("picker-title").textContent = mode === "add" ? "Add people" : "New chat";
+        $("picker-name").value = "";
+        $("picker-search").value = "";
+        $("picker-status").textContent = "";
+        showPane("picker");
+        $("picker-results").innerHTML = "<p class='empty-state'>Loading users...</p>";
+        try {
+            await loadAllUsers();
+        } catch (err) {
+            console.error("Failed to load users:", err);
+            $("picker-results").innerHTML = "<p class='empty-state'>Couldn't load users.</p>";
+            return;
+        }
+        renderPicker();
+    }
+
+    async function createChat() {
+        const others = pickerSelected.slice();
+        const isGroup = others.length > 1;
+        const now = Date.now();
+
+        // One-to-one chats always reuse the same chat for the same two people.
+        const chatId = isGroup ? db.ref("imChats").push().key : "d_" + [me, others[0].uid].sort().join("_");
+        if (!isGroup) {
+            try {
+                const existing = await db.ref("imChats/" + chatId + "/meta").once("value");
+                if (existing.exists()) {
+                    await db.ref("imIndex/" + me + "/" + chatId + "/updatedAt").set(now);
+                    return chatId;
+                }
+            } catch (err) { /* not created yet */ }
+
+            // An older direct-message conversation with this person carries on as their chat.
+            const conv = DMCrypto.conversationId(me, others[0].uid);
+            let hasOld = !!dmEntries[conv];
+            if (!hasOld) {
+                try {
+                    hasOld = (await db.ref("dmThreads/" + conv + "/messages").limitToLast(1).once("value")).exists();
+                } catch (err) { /* no old conversation */ }
+            }
+            if (hasOld) {
+                const entry = { otherUID: others[0].uid, updatedAt: (dmEntries[conv] && dmEntries[conv].updatedAt) || now };
+                await db.ref("dmIndex/" + me + "/" + conv).update(entry);
+                dmEntries[conv] = Object.assign({}, dmEntries[conv], entry);
+                mergeEntries();
+                return LEGACY + conv;
+            }
+        }
+
+        const chatKey = await DMCrypto.generateChatKey();
+        const myPublic = await DMCrypto.getPublicKeyRawFor(me);
+        const members = { [me]: true };
+        const keys = { [me]: await DMCrypto.wrapChatKey(me, chatKey, myPublic) };
+        for (const profile of others) {
+            members[profile.uid] = true;
+            keys[profile.uid] = await DMCrypto.wrapChatKey(me, chatKey, profile.publicKey);
+        }
+
+        await db.ref("imChats/" + chatId).set({
+            meta: { name: isGroup ? $("picker-name").value.trim() : "", isGroup: isGroup, createdBy: me, createdAt: now },
+            members: members,
+            keys: keys
+        });
+
+        const updates = {};
+        Object.keys(members).forEach(uid => { updates["imIndex/" + uid + "/" + chatId + "/updatedAt"] = now; });
+        await db.ref().update(updates);
+        return chatId;
+    }
+
+    async function addPeople() {
+        const chat = active;
+        const now = Date.now();
+        for (const profile of pickerSelected) {
+            const wrapped = await DMCrypto.wrapChatKey(me, chat.key, profile.publicKey);
+            await db.ref("imChats/" + chat.id + "/members/" + profile.uid).set(true);
+            await db.ref("imChats/" + chat.id + "/keys/" + profile.uid).set(wrapped);
+            await db.ref("imIndex/" + profile.uid + "/" + chat.id + "/updatedAt").set(now);
+        }
+        return chat.id;
+    }
+
+    $("new-chat-btn").addEventListener("click", () => openPicker("new"));
+    $("add-people-btn").addEventListener("click", () => openPicker("add"));
+    $("picker-search").addEventListener("input", renderPicker);
+    $("picker-cancel").addEventListener("click", () => showPane(active ? "chat" : "placeholder"));
+    $("picker-confirm").addEventListener("click", async () => {
+        const btn = $("picker-confirm");
+        btn.disabled = true;
+        $("picker-status").textContent = "";
+        try {
+            const chatId = pickerMode === "add" ? await addPeople() : await createChat();
+            delete chatInfo[chatId];
+            await openChat(chatId);
+        } catch (err) {
+            console.error("Chat setup failed:", err);
+            $("picker-status").textContent = "Something went wrong. Please try again.";
+            btn.disabled = false;
+        }
+    });
+
+    $("leave-btn").addEventListener("click", async () => {
+        const chat = active;
+        if (!chat) return;
+        if (!chatInfo[chat.id].meta.isGroup) return;
+        if (!confirm("Leave this group?")) return;
+        try {
+            closeActive();
+            await db.ref("imChats/" + chat.id + "/keys/" + me).remove();
+            await db.ref("imIndex/" + me + "/" + chat.id).remove();
+            await db.ref("imChats/" + chat.id + "/members/" + me).remove();
+            delete chatInfo[chat.id];
+            showPane("placeholder");
+        } catch (err) {
+            console.error("Failed to leave chat:", err);
+            alert("Failed to leave. Try again.");
+        }
+    });
+
+    $("back-btn").addEventListener("click", () => {
+        closeActive();
+        showPane("placeholder");
+        renderChatList();
+    });
+    $("popout-btn").addEventListener("click", () => {
+        if (window.ChatPopout) window.ChatPopout.popOutFromChatPage(active ? active.id : "");
+    });
+
+    /* ---------- start ---------- */
+
+    let startChatId = null;
+    function openStartChat() {
+        if (!startChatId || !indexEntries[startChatId]) return;
+        const chatId = startChatId;
+        startChatId = null;
+        openChat(chatId);
+    }
+
+    auth.onAuthStateChanged(async (user) => {
+        closeActive();
+        if (indexRef) indexRef.off();
+        if (dmIndexRef) dmIndexRef.off();
+        imEntries = {};
+        dmEntries = {};
+        if (!user) {
+            me = null;
+            loginWarning.style.display = "block";
+            chatApp.style.display = "none";
+            return;
+        }
+        me = user.uid;
+        loginWarning.style.display = "none";
+
+        try {
+            await DMCrypto.ensureKeyPair(me);
+        } catch (err) {
+            console.error("Failed to set up encryption keys:", err);
+            loginWarning.textContent = "Couldn't set up your encryption keys. Reload to try again.";
+            loginWarning.style.display = "block";
+            return;
+        }
+
+        chatApp.style.display = "flex";
+        showPane("placeholder");
+        // Chat.html?chat=<id> opens that chat; the popout reopens the chat it last showed.
+        const params = new URLSearchParams(window.location.search);
+        startChatId = params.get("chat");
+        if (!startChatId && EMBED) {
+            try { startChatId = localStorage.getItem("chatPopoutChat"); } catch (err) { /* storage unavailable */ }
+        }
+
+        indexRef = db.ref("imIndex/" + me);
+        indexRef.on("value", (snap) => {
+            imEntries = snap.val() || {};
+            mergeEntries();
+            renderChatList();
+            openStartChat();
+        });
+        dmIndexRef = db.ref("dmIndex/" + me);
+        dmIndexRef.on("value", (snap) => {
+            dmEntries = snap.val() || {};
+            mergeEntries();
+            renderChatList();
+            openStartChat();
+        }, (err) => console.warn("Older messages unavailable:", err.message));
+
+        // Chat.html?uid=<user> starts (or reopens) a one-to-one chat with that user.
+        const targetUID = params.get("uid");
+        if (targetUID && targetUID !== me) {
+            try {
+                const profile = await getProfile(targetUID);
+                if (profile.publicKey) {
+                    pickerMode = "new";
+                    pickerSelected = [profile];
+                    await openChat(await createChat());
+                }
+            } catch (err) {
+                console.error("Failed to start chat:", err);
+            }
+        }
+    });
+    </script>
+</body>
+</html>

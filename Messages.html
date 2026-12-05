@@ -1,10 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- Messages are now Chat. -->
+<script>location.replace("Chat.html");</script>
+<!-- cache-policy -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Messages - Mega Speedruns</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=32c84b93">
 <link rel="shortcut icon" type="image/x-icon" href="Mega%20Speedruns_files/logo.png" />
 <style>
     body {
@@ -258,8 +264,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-    <script src="auth.js"></script>
-    <script src="dm-crypto.js"></script>
+    <script src="auth.js?v=14f80289"></script>
+    <script src="dm-crypto.js?v=f352913a"></script>
 
     <script>
     const loginWarning = document.getElementById("login-warning");
@@ -290,7 +296,7 @@
 
     function formatTime(ts) {
         if (!ts) return "";
-        return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        return new Date(ts).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     }
 
     async function decryptLastMessage(conversationId, otherUID, privateKey) {
@@ -302,8 +308,8 @@
 
             const otherPublicKey = await DMCrypto.getPublicKeyFor(otherUID);
             if (!otherPublicKey) return "(this user needs to login again, before you can message them)";
-            const sharedKey = await DMCrypto.deriveSharedKey(privateKey, otherPublicKey);
-            const text = await DMCrypto.decryptText(sharedKey, last.ciphertext, last.iv);
+            const sharedKeys = await DMCrypto.deriveSharedKeys(currentUID, otherPublicKey);
+            const text = await DMCrypto.decryptWithAny(sharedKeys, last.ciphertext, last.iv);
             const prefix = last.senderUID === currentUID ? "You: " : "";
             return prefix + text;
         } catch (err) {
@@ -312,10 +318,12 @@
         }
     }
 
-    async function loadConversations(privateKey) {
-        conversationList.innerHTML = "<p class='empty-state'>Loading conversations...</p>";
+    let renderToken = 0;
+    let indexRef = null;
+
+    async function loadConversations(privateKey, snap) {
+        const token = ++renderToken;
         try {
-            const snap = await db.ref("dmIndex/" + currentUID).once("value");
             const entries = [];
             snap.forEach(child => entries.push({ conversationId: child.key, ...child.val() }));
             entries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -325,10 +333,13 @@
                 return;
             }
 
-            conversationList.innerHTML = "";
+            const rows = [];
             for (const entry of entries) {
+                if (!entry.otherUID) continue;
                 const profile = await getProfile(entry.otherUID);
                 const preview = await decryptLastMessage(entry.conversationId, entry.otherUID, privateKey);
+                if (token !== renderToken) return;
+                const unread = Number(entry.unread) || 0;
 
                 const row = document.createElement("div");
                 row.className = "conversation-row";
@@ -340,9 +351,17 @@
                             <span class="convo-name" style="color:${profile.color};">${profile.username}</span>
                             <span class="convo-time">${formatTime(entry.updatedAt)}</span>
                         </div>
-                        <div class="convo-preview">${preview}</div>
+                        <div class="convo-preview"></div>
                     </div>
                 `;
+                row.querySelector(".convo-preview").textContent = preview;
+                if (unread > 0) {
+                    const badge = document.createElement("span");
+                    badge.className = "nav-badge";
+                    badge.textContent = unread > 99 ? "99+" : String(unread);
+                    row.querySelector(".convo-name").after(badge);
+                    row.querySelector(".convo-preview").style.fontWeight = "bold";
+                }
 
                 const removeBtn = document.createElement("button");
                 removeBtn.type = "button";
@@ -354,10 +373,6 @@
                     if (!confirm("Remove this conversation from your inbox?")) return;
                     try {
                         await db.ref("dmIndex/" + currentUID + "/" + entry.conversationId).remove();
-                        row.remove();
-                        if (!conversationList.querySelector(".conversation-row")) {
-                            conversationList.innerHTML = "<p class='empty-state'>No messages.</p>";
-                        }
                     } catch (err) {
                         console.error("Failed to remove conversation:", err);
                         alert("Failed to remove conversation. Try again.");
@@ -369,8 +384,11 @@
                     window.location.href = "DM.html?uid=" + entry.otherUID;
                 });
 
-                conversationList.appendChild(row);
+                rows.push(row);
             }
+            if (token !== renderToken) return;
+            conversationList.innerHTML = rows.length ? "" : "<p class='empty-state'>No messages.</p>";
+            rows.forEach(row => conversationList.appendChild(row));
         } catch (err) {
             console.error("Failed to load conversations:", err);
             conversationList.innerHTML = "<p class='empty-state'>Couldn't load conversations.</p>";
@@ -397,14 +415,17 @@
         try {
             const privateKey = await DMCrypto.ensureKeyPair(currentUID);
             dmApp.style.display = "block";
-            await loadConversations(privateKey);
+            conversationList.innerHTML = "<p class='empty-state'>Loading conversations...</p>";
+            if (indexRef) indexRef.off();
+            // Live inbox: redraws whenever a message arrives or is read.
+            indexRef = db.ref("dmIndex/" + currentUID);
+            indexRef.on("value", (snap) => loadConversations(privateKey, snap));
         } catch (err) {
             console.error("Failed to set up encryption keys:", err);
         }
     });
     </script>
 
-    <script src="nav.js"></script>
+    <script src="nav.js?v=46e56688"></script>
 </body>
 </html>
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     

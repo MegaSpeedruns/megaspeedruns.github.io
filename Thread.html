@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- cache-policy -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>View Thread</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=32c84b93">
 <style>
     body {
         --user-color: #2563eb;
@@ -223,9 +227,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-    <script src="auth.js"></script>
-    <script src="dm-crypto.js"></script>
-<script src="nav.js"></script>
+    <script src="auth.js?v=14f80289"></script>
+    <script src="dm-crypto.js?v=f352913a"></script>
+<script src="nav.js?v=46e56688"></script>
 
 <script>
     const params = new URLSearchParams(window.location.search);
@@ -239,9 +243,30 @@
     const loginWarning = document.getElementById("login-warning");
 
 let currentUser = null;
+let threadData = null;
+let latestReplies = null;
+
+// Marks this thread's replies as seen for anyone who posted in it (or already follows it).
+async function markThreadSeen() {
+    if (!currentUser || !threadData || !latestReplies || !window.SiteAlerts) return;
+    const username = localStorage.getItem("username");
+    const isMine = (v) => v && (v.authorUID ? v.authorUID === currentUser.uid : v.author === username);
+    let follows = isMine(threadData) || latestReplies.some(isMine);
+    if (!follows) {
+        try {
+            follows = (await db.ref("forumWatch/" + currentUser.uid + "/" + threadId).once("value")).exists();
+        } catch (err) {
+            return;
+        }
+    }
+    if (!follows) return;
+    const lastKey = latestReplies.map(r => r.key).sort().pop() || "";
+    await SiteAlerts.watchThread(category, threadId, lastKey);
+}
 
 auth.onAuthStateChanged(async (user) => {
     currentUser = user;
+    markThreadSeen();
     if (user) {
         replyBox.style.display = "block";
         loginWarning.style.display = "none";
@@ -336,6 +361,7 @@ async function getUserProfile(username) {
 async function loadThread() {
     const snapshot = await db.ref(`forum/${category}/${threadId}`).once("value");
     const data = snapshot.val();
+    threadData = data;
     titleEl.textContent = data.title;
 
     const color = await getUsernameColor(data.author);
@@ -355,6 +381,7 @@ async function loadThread() {
                     style="color:${color};font-weight:bold;text-decoration:none;cursor:pointer;">
                     ${data.author}
                 </a>
+                <span style="color:#64748b;font-size:0.8em;">${SiteDates.full(data.timestamp)}</span>
             </div>
         </div>
     `;
@@ -398,6 +425,8 @@ async function loadReplies() {
     });
 
     replies.sort((a, b) => a.timestamp - b.timestamp);
+    latestReplies = replies;
+    markThreadSeen();
 
     const profileCache = {};
 
@@ -431,6 +460,7 @@ async function loadReplies() {
                        style="color:${color};font-weight:bold;text-decoration:none;">
                         ${reply.author}
                     </a>
+                    <span style="color:#64748b;font-size:0.8em;">${SiteDates.full(reply.timestamp)}</span>
                 </div>
             </div>
             <div style="margin-left:42px;color:#ccc;">

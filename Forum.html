@@ -1,11 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- cache-policy -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mega Speedruns - Forum</title>
 <meta name="description" content="Mega Speedruns - Community forum.">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=32c84b93">
 <link rel="shortcut icon" type="image/x-icon" href="Mega%20Speedruns_files/logo.png" />
 <style>
     body {
@@ -202,9 +206,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-    <script src="auth.js"></script>
-    <script src="dm-crypto.js"></script>
-<script src="nav.js"></script>
+    <script src="auth.js?v=14f80289"></script>
+    <script src="dm-crypto.js?v=f352913a"></script>
+<script src="nav.js?v=46e56688"></script>
 
     <script>
     window.addEventListener("DOMContentLoaded", () => {
@@ -261,6 +265,7 @@
             authorUID: user.uid,
             timestamp: Date.now()
         });
+        if (window.SiteAlerts) await SiteAlerts.watchThread(category, newThreadRef.key, "");
 
         titleInput.value = "";
         contentInput.value = "";
@@ -293,6 +298,43 @@
         }
     }
 
+    const loadedThreads = {};
+
+    function updateThreadBadges() {
+        const counts = (window.SiteAlerts && SiteAlerts.forumCounts) || {};
+        document.querySelectorAll(".thread-new-count").forEach(el => {
+            const n = counts[el.dataset.thread] || 0;
+            el.textContent = n > 99 ? "99+" : String(n);
+            el.style.display = n ? "" : "none";
+        });
+    }
+    document.addEventListener("sitealerts:forum", updateThreadBadges);
+
+    // Follow threads this user already posted in before alerts existed (existing replies count as read).
+    async function syncForumWatches() {
+        const user = auth.currentUser;
+        if (!user || !window.SiteAlerts) return;
+        const username = localStorage.getItem("username");
+        let existing = {};
+        try {
+            existing = (await db.ref("forumWatch/" + user.uid).once("value")).val() || {};
+        } catch (err) {
+            return;
+        }
+        for (const category of Object.keys(loadedThreads)) {
+            for (const thread of loadedThreads[category]) {
+                if (existing[thread.key]) continue;
+                const isMine = (v) => v && (v.authorUID ? v.authorUID === user.uid : v.author === username);
+                const replyKeys = Object.keys(thread.replies || {}).sort();
+                const posted = isMine(thread) || replyKeys.some(k => isMine(thread.replies[k]));
+                if (!posted) continue;
+                existing[thread.key] = true;
+                await SiteAlerts.watchThread(category, thread.key, replyKeys[replyKeys.length - 1] || "");
+            }
+        }
+    }
+    auth.onAuthStateChanged(() => syncForumWatches());
+
     async function loadThreads(category) {
         const listEl = document.getElementById(`${category}-threads`);
         listEl.innerHTML = "";
@@ -301,6 +343,8 @@
         snapshot.forEach((child) => {
             threads.push({ ...child.val(), key: child.key });
         });
+        loadedThreads[category] = threads;
+        syncForumWatches();
 
         for (const data of threads) {
             const color = await getUsernameColor(data.author);
@@ -308,11 +352,23 @@
             li.style.setProperty("--user-color", color);
             li.innerHTML = `<strong>${data.title}</strong> — by <span style="color: ${color};">${data.author}</span>`;
             li.style.cursor = "pointer";
+            if (data.timestamp) {
+                const stamp = document.createElement("span");
+                stamp.textContent = " · " + SiteDates.full(data.timestamp);
+                stamp.style.cssText = "color:#64748b;font-size:0.8em;";
+                li.appendChild(stamp);
+            }
+            const newCount = document.createElement("span");
+            newCount.className = "nav-badge thread-new-count";
+            newCount.dataset.thread = data.key;
+            newCount.style.display = "none";
+            li.appendChild(newCount);
             li.addEventListener("click", () => {
                 window.location.href = `Thread.html?category=${category}&id=${data.key}`;
             });
             listEl.appendChild(li);
         }
+        updateThreadBadges();
     }
 
     ["general", "strategy"].forEach(loadThreads);

@@ -1,10 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- Messages are now Chat. -->
+<script>location.replace("Chat.html" + location.search);</script>
+<!-- cache-policy -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Message - Mega Speedruns</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=32c84b93">
 <link rel="shortcut icon" type="image/x-icon" href="Mega%20Speedruns_files/logo.png" />
 <style>
     body {
@@ -198,6 +204,22 @@
         background-color: rgba(148, 163, 184, 0.4);
     }
 
+    .day-divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 14px 0 0;
+        color: #94a3b8;
+        font-size: 0.75em;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+    .day-divider::before, .day-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #334155;
+    }
     .empty-state {
         color: #94a3b8;
         font-style: italic;
@@ -276,8 +298,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-    <script src="auth.js"></script>
-    <script src="dm-crypto.js"></script>
+    <script src="auth.js?v=14f80289"></script>
+    <script src="dm-crypto.js?v=f352913a"></script>
 
     <script>
     const params = new URLSearchParams(window.location.search);
@@ -295,6 +317,7 @@
 
     let currentUID = null;
     let sharedKey = null;
+    let sharedKeys = [];
     let conversationId = null;
     let messagesRef = null;
 
@@ -303,8 +326,10 @@
 
     function formatTime(ts) {
         if (!ts) return "";
-        return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        return new Date(ts).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     }
+
+    let lastDay = null;
 
     async function loadOtherProfile() {
         try {
@@ -367,7 +392,7 @@
 
         let text;
         try {
-            text = await DMCrypto.decryptText(sharedKey, msg.ciphertext, msg.iv);
+            text = await DMCrypto.decryptWithAny(sharedKeys, msg.ciphertext, msg.iv);
         } catch (err) {
             console.error("Failed to decrypt message:", err);
             text = "(couldn't decrypt this message)";
@@ -376,6 +401,15 @@
         const isMine = msg.senderUID === currentUID;
         const profile = isMine ? myProfile : otherProfile;
         const profileHref = "Profile.html?uid=" + (isMine ? currentUID : otherUID);
+
+        const day = window.SiteDates ? SiteDates.day(msg.timestamp) : "";
+        if (day && day !== lastDay) {
+            const divider = document.createElement("div");
+            divider.className = "day-divider";
+            divider.textContent = day;
+            messageList.appendChild(divider);
+            lastDay = day;
+        }
 
         const lastItem = messageList.lastElementChild;
         const showHeader = !lastItem || lastItem.dataset.sender !== msg.senderUID;
@@ -427,6 +461,7 @@
 
     function listenForMessages() {
         if (messagesRef) messagesRef.off();
+        lastDay = null;
         messageList.innerHTML = "";
         showEmptyStateIfNeeded();
 
@@ -440,11 +475,35 @@
     }
 
     async function updateIndexEntry(uidForIndex) {
-        await db.ref("dmIndex/" + uidForIndex + "/" + conversationId).set({
-            otherUID: uidForIndex === currentUID ? otherUID : currentUID,
+        const mine = uidForIndex === currentUID;
+        const entry = {
+            otherUID: mine ? otherUID : currentUID,
             updatedAt: Date.now()
+        };
+        // The recipient's unread number goes up by one; it is cleared when they open the chat.
+        if (!mine) entry.unread = firebase.database.ServerValue.increment(1);
+        await db.ref("dmIndex/" + uidForIndex + "/" + conversationId).update(entry);
+    }
+
+    let unreadRef = null;
+    let pendingUnread = false;
+
+    function clearUnread() {
+        if (!unreadRef || !pendingUnread || document.hidden) return;
+        pendingUnread = false;
+        unreadRef.set(0).catch(err => console.error("Failed to clear unread count:", err));
+    }
+
+    function watchUnread() {
+        if (unreadRef) unreadRef.off();
+        unreadRef = db.ref("dmIndex/" + currentUID + "/" + conversationId + "/unread");
+        unreadRef.on("value", (snap) => {
+            pendingUnread = (Number(snap.val()) || 0) > 0;
+            clearUnread();
         });
     }
+
+    document.addEventListener("visibilitychange", clearUnread);
 
     async function sendMessage() {
         const text = composeInput.value.trim();
@@ -497,7 +556,7 @@
         await Promise.all([loadOtherProfile(), loadMyProfile()]);
 
         try {
-            const privateKey = await DMCrypto.ensureKeyPair(currentUID);
+            await DMCrypto.ensureKeyPair(currentUID);
             const otherPublicKey = await DMCrypto.getPublicKeyFor(otherUID);
 
             if (!otherPublicKey) {
@@ -507,9 +566,11 @@
             }
 
             noKeyNotice.style.display = "none";
-            sharedKey = await DMCrypto.deriveSharedKey(privateKey, otherPublicKey);
+            sharedKeys = await DMCrypto.deriveSharedKeys(currentUID, otherPublicKey);
+            sharedKey = sharedKeys[0];
             chatArea.style.display = "block";
             listenForMessages();
+            watchUnread();
         } catch (err) {
             console.error("Failed to set up encryption keys:", err);
             noKeyNotice.style.display = "block";
@@ -518,7 +579,7 @@
     });
     </script>
 
-    <script src="nav.js"></script>
+    <script src="nav.js?v=46e56688"></script>
 </body>
 </html>
        

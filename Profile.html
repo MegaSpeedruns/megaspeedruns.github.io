@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- cache-policy -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>User Profile</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=32c84b93">
 <style>
   body {
     background: linear-gradient(135deg, #0f172a 0%, #1a1f35 100%);
@@ -778,7 +782,7 @@ onAuthStateChanged(auth, async (user) => {
     if (user && !isOwnProfile) {
       messageBtn.classList.remove("hidden");
       messageBtn.onclick = () => {
-        window.location.href = "DM.html?uid=" + profileUid;
+        window.location.href = "Chat.html?uid=" + profileUid;
       };
     } else {
       messageBtn.classList.add("hidden");
@@ -975,7 +979,7 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 
-<script src="dm-crypto.js"></script>
-<script src="nav.js"></script>
+<script src="dm-crypto.js?v=f352913a"></script>
+<script src="nav.js?v=46e56688"></script>
 </body>
 </html>
