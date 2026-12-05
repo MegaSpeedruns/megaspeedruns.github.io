@@ -301,7 +301,7 @@
   }
 
   .shadow-box {
-    background: linear-gradient(135deg, #1a2436 0%, #131d2f 100%);
+    background: #0a101d;
     border: 1px solid #334155;
     border-radius: 12px;
     padding: 2rem;
@@ -313,14 +313,104 @@
     margin-top: 0;
   }
 
+  #userPacks {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.5rem;
+  }
+
+  #userPacks li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #161c29;
+    border-left: 3px solid #2563eb;
+    padding: 0.6rem 1rem;
+    border-radius: 4px;
+    color: #cbd5e1;
+    min-width: 0;
+  }
+
+  #userPacks .pack-title {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .pack-head {
+    position: relative;
+  }
+
+  #pack-sort, .sort-select {
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.8rem;
+    font-weight: 400;
+    background: #161c29;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 0.35rem 0.6rem;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  #userPacks .pack-thumb {
+    width: 64px;
+    height: 56px;
+    flex-shrink: 0;
+    object-fit: cover;
+    background: #000;
+    border-radius: 3px;
+    image-rendering: pixelated;
+  }
+
+  #userPacks .pack-title {
+    color: #60a5fa;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  #userPacks .pack-title:hover {
+    text-decoration: underline;
+  }
+
+  #userPacks .pack-private {
+    color: #94a3b8;
+    font-size: 0.75em;
+    font-weight: 700;
+  }
+
+  #userPacks .pack-likes {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #cbd5e1;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  #userPacks .pack-likes img {
+    width: 18px;
+    height: 18px;
+    image-rendering: pixelated;
+  }
+
   #userSpeedruns {
     list-style: none;
     padding: 0;
   }
 
   #userSpeedruns li {
-    background: #162032;
+    background: #161c29;
     border-left: 3px solid #2563eb;
+    border-bottom: none;
     padding: 1rem;
     margin-bottom: 0.5rem;
     border-radius: 4px;
@@ -397,6 +487,17 @@
       </div>
     </div>
 
+    <div class="shadow-box" id="userPacksBox" style="display:none;">
+      <h3 class="outline pack-head" id="pack-count">Level Packs
+        <select id="pack-sort" aria-label="Sort level packs">
+          <option value="name" selected>Name</option>
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+        </select>
+      </h3>
+      <ul id="userPacks"></ul>
+    </div>
+
     <div class="shadow-box">
       <ul id="userSpeedruns"></ul>
     </div>
@@ -443,7 +544,10 @@ import {
   get,
   set,
   update,
-  child
+  child,
+  query,
+  orderByChild,
+  equalTo
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import {
   getStorage,
@@ -742,6 +846,85 @@ function adjustBrightness(hex, percent) {
   return "#" + adjusted.map(x => x.toString(16).padStart(2, "0")).join("");
 }
 
+// The profile owner's level packs: public ones for everyone, private ones only for the owner.
+async function packThumbnail(record) {
+  const url = await getDownloadURL(storageRef(storage, record.manifestPath));
+  const data = await (await fetch(url)).json();
+  return [data.packThumbnail, data.titleBackground].filter(Boolean)
+    .flatMap(p => /^(data:|https:)/.test(p) || /\.[a-z0-9]+$/i.test(p) ? [p] : [p + ".png", p + ".jpg", p + ".gif", p + ".webp"]);
+}
+
+let packsToken = 0;
+async function loadUserPacks(profileUid, viewer) {
+  const token = ++packsToken;
+  const box = document.getElementById("userPacksBox");
+  const list = document.getElementById("userPacks");
+  try {
+    const snap = await get(query(ref(db, "levelPackCreator/packs"), orderByChild("owner"), equalTo(profileUid)));
+    const own = viewer && viewer.uid === profileUid;
+    const packs = Object.entries(snap.val() || {})
+      .map(([slug, p]) => ({ ...p, slug }))
+      .filter(p => p.manifestPath && (p.visibility !== "private" || own))
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (token !== packsToken) return;
+    list.innerHTML = "";
+    box.style.display = packs.length ? "" : "none";
+    
+    for (const pack of packs) {
+      const li = document.createElement("li");
+      li.dataset.name = (pack.name || "").toLowerCase();
+      li.dataset.time = String(pack.updatedAt || 0);
+      const img = document.createElement("img");
+      img.className = "pack-thumb";
+      img.alt = "";
+      const link = document.createElement("a");
+      link.className = "pack-title";
+      link.href = "packcreator.html?pack=" + encodeURIComponent(pack.slug);
+      link.textContent = pack.name;
+      const likes = document.createElement("span");
+      likes.className = "pack-likes";
+      const likeIcon = document.createElement("img");
+      likeIcon.src = "images/Like.png";
+      likeIcon.alt = "Likes";
+      const likeCount = document.createElement("span");
+      likeCount.textContent = "…";
+      likes.append(likeIcon, likeCount);
+      li.append(img, link);
+      if (pack.visibility === "private") {
+        const tag = document.createElement("span");
+        tag.className = "pack-private";
+        tag.textContent = "PRIVATE";
+        li.append(tag);
+      }
+      li.append(likes);
+      list.append(li);
+
+      get(ref(db, "levelPackCreatorLikes/" + pack.slug))
+        .then(s => { likeCount.textContent = String(Object.keys(s.val() || {}).length); })
+        .catch(() => { likeCount.textContent = "0"; });
+      packThumbnail(pack).then(paths => {
+        let i = 0;
+        img.onerror = () => { if (i < paths.length) img.src = paths[i++]; else img.removeAttribute("src"); };
+        if (paths.length) img.src = paths[i++];
+      }).catch(() => {});
+    }
+    sortUserPacks();
+  } catch (err) {
+    console.error("Failed to load level packs:", err);
+  }
+}
+
+function sortList(list, mode) {
+  const items = [...list.children];
+  items.sort((a, b) => mode === "name"
+    ? a.dataset.name.localeCompare(b.dataset.name)
+    : mode === "oldest" ? a.dataset.time - b.dataset.time : b.dataset.time - a.dataset.time);
+  items.forEach(li => list.append(li));
+}
+function sortUserPacks() { sortList(document.getElementById("userPacks"), document.getElementById("pack-sort").value); }
+function sortUserRuns() { sortList(document.getElementById("userSpeedruns"), document.getElementById("run-sort").value); }
+document.getElementById("pack-sort").addEventListener("change", sortUserPacks);
+
 onAuthStateChanged(auth, async (user) => {
   if (user) {
     loginLink.textContent = "Profile";
@@ -888,12 +1071,18 @@ onAuthStateChanged(auth, async (user) => {
       profileMenuWrapper.style.display = "none";
     }
 
+    loadUserPacks(profileUid, user);
+
     try {
       let runCountEl = document.getElementById("speedrun-count");
       if (!runCountEl) {
         runCountEl = document.createElement("h3");
         runCountEl.id = "speedrun-count";
-        runCountEl.className = "outline";
+        runCountEl.className = "outline pack-head";
+        runCountEl.innerHTML = '<span id="speedrun-count-text"></span>'
+          + '<select id="run-sort" class="sort-select" aria-label="Sort speedruns">'
+          + '<option value="name" selected>Name</option><option value="newest">Newest</option><option value="oldest">Oldest</option></select>';
+        runCountEl.querySelector("#run-sort").addEventListener("change", sortUserRuns);
         userRunsList.parentElement.insertBefore(runCountEl, userRunsList);
       }
 
@@ -928,6 +1117,8 @@ onAuthStateChanged(auth, async (user) => {
 
             const li = document.createElement("li");
             li.setAttribute("class", "spacing");
+            li.dataset.name = level.toLowerCase();
+            li.dataset.time = String(i);
             li.innerHTML = `
               <img src="${imgPath}" alt="${level}" class="imgResize">
               <span>${levelLabel}: ${level}</span>
@@ -938,9 +1129,10 @@ onAuthStateChanged(auth, async (user) => {
           }
         }
 
-        runCountEl.textContent = "Speedruns - Runs Submitted: " + matchCount;
+        document.getElementById("speedrun-count-text").textContent = "Speedruns - Runs Submitted: " + matchCount;
+        sortUserRuns();
       } else {
-        runCountEl.textContent = "Speedruns - Runs Submitted: 0";
+        document.getElementById("speedrun-count-text").textContent = "Speedruns - Runs Submitted: 0";
       }
     } catch (err) {
       console.error("Failed to load speedruns:", err);
