@@ -318,8 +318,11 @@
     padding: 0;
     margin: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: 1fr;
     gap: 0.5rem;
+  }
+  @media (min-width: 600px) {
+    #userPacks:not(:has(> li:only-child)) { grid-template-columns: repeat(2, 1fr); }
   }
 
   #userPacks li {
@@ -1130,9 +1133,11 @@ onAuthStateChanged(auth, async (user) => {
         }
 
         document.getElementById("speedrun-count-text").textContent = "Speedruns - Runs Submitted: " + matchCount;
+        userRunsList.parentElement.hidden = matchCount === 0;
         sortUserRuns();
       } else {
         document.getElementById("speedrun-count-text").textContent = "Speedruns - Runs Submitted: 0";
+        userRunsList.parentElement.hidden = true;
       }
     } catch (err) {
       console.error("Failed to load speedruns:", err);
