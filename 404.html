@@ -794,7 +794,13 @@ function showScreen(id){
 }
 
 /* ============================ music (real files) ============================ */
-const bgm=$('#bgm');
+let bgm=$('#bgm');
+/* Brave/Chrome can leave a reused <audio> silent after its source changes, so each new track gets a fresh element. */
+function freshBgm(url){
+  const old=bgm,next=document.createElement('audio');
+  next.id='bgm';next.loop=true;next.volume=old.volume;next.src=url;
+  old.pause();old.removeAttribute('src');old.load();old.replaceWith(next);bgm=next;
+}
 let currentTrackKey=null, interacted=false, musicRequest=0;
 let playPackMusicEnabled=false;
 const SCREEN_TRACK={ 'screen-title':'title','screen-select':'select','screen-wily':'wily','screen-clear':'clear' };
@@ -824,7 +830,7 @@ function switchMusic(screenId){
     if(request!==musicRequest)return;
     if(!url){ bgm.pause(); bgm.removeAttribute('src'); return; }
     const abs=new URL(url, document.baseURI).href;
-    if(bgm.src!==abs){ bgm.src=url; }
+    if(bgm.src!==abs){ freshBgm(url); }
     if(interacted||defaultIntro) bgm.play().catch(()=>{});
   };
   if(hasExt(path)) play(path);
