@@ -295,7 +295,8 @@
             if (e.target.closest("button")) return;
             ChatPopout.toggleMinimized();
         });
-        popEl.querySelector(".cp-minbtn").addEventListener("click", () => ChatPopout.toggleMinimized());
+        // Stopped here: the button swaps its own icon, so the bar would no longer see the click came from a button.
+        popEl.querySelector(".cp-minbtn").addEventListener("click", (e) => { e.stopPropagation(); ChatPopout.toggleMinimized(); });
         popEl.querySelector(".cp-close").addEventListener("click", () => ChatPopout.close());
         popEl.querySelector(".cp-full").addEventListener("click", () => {
             let chatId = "";
