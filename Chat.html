@@ -124,7 +124,7 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    #message-list {
+    #message-list, #message-snap {
         flex: 1;
         overflow-y: auto;
         display: flex;
@@ -271,7 +271,7 @@
     html.chat-embed .back-btn { display: inline-flex; }
     html.chat-embed #chat-header { padding: 8px 10px; gap: 6px; }
     html.chat-embed #chat-header .secondary-btn { padding: 6px 9px; }
-    html.chat-embed #message-list { padding: 4px 8px 10px; }
+    html.chat-embed #message-list, html.chat-embed #message-snap { padding: 4px 8px 10px; }
     html.chat-embed #compose-row { padding: 8px 10px; }
     @media (max-width: 720px) {
         #chat-app { flex-direction: column; height: auto; }
@@ -366,7 +366,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
     <script src="auth.js?v=14f80289"></script>
     <script src="dm-crypto.js?v=2c65ad70"></script>
-    <script src="nav.js?v=12081feb"></script>
+    <script src="nav.js?v=9c5fe891"></script>
 
     <script>
     const DEFAULT_AVATAR = "Default_Avatar.png";
@@ -498,21 +498,26 @@
     async function renderChatList() {
         const token = ++listToken;
         const ids = Object.keys(indexEntries).sort((a, b) => (indexEntries[b].updatedAt || 0) - (indexEntries[a].updatedAt || 0));
-        const rows = [];
-        for (const chatId of ids) {
+        // All chats are looked up at once; cached ones need no network at all.
+        const found = await Promise.all(ids.map(async chatId => {
             let info;
             try {
                 info = await getChatInfo(chatId);
             } catch (err) {
                 // No longer a member of this chat: drop it from the list.
                 if (!isLegacy(chatId)) db.ref("imIndex/" + me + "/" + chatId).remove().catch(() => {});
-                continue;
+                return null;
             }
             const title = await chatTitle(info);
             const others = info.members.filter(uid => uid !== me);
             const otherProfile = others.length === 1 ? await getProfile(others[0]) : null;
-            if (token !== listToken) return;
-
+            return { chatId, info, title, otherProfile };
+        }));
+        if (token !== listToken) return;
+        const rows = [];
+        for (const item of found) {
+            if (!item || !indexEntries[item.chatId]) continue;
+            const { chatId, info, title, otherProfile } = item;
             const entry = indexEntries[chatId];
             const unread = Number(entry.unread) || 0;
             const row = document.createElement("div");
@@ -543,6 +548,47 @@
         if (token !== listToken) return;
         chatList.innerHTML = rows.length ? "" : "<p class='empty-state'>No chats yet.</p>";
         rows.forEach(row => chatList.appendChild(row));
+        saveCache();
+    }
+
+    /* ---------- cache between pages ---------- */
+    // The chat list, chat details and people in them are kept per account, so the next page
+    // draws the list at once and then checks it against the database.
+
+    function loadCache() {
+        let cache = null;
+        try { cache = JSON.parse(localStorage.getItem("chatCache_" + me) || "null"); } catch (err) { cache = null; }
+        if (!cache || typeof cache !== "object") cache = {};
+        ["im", "dm", "info", "profiles"].forEach(k => { if (!cache[k] || typeof cache[k] !== "object") cache[k] = {}; });
+        return cache;
+    }
+
+    let cacheTimer = 0;
+    function saveCache(now) {
+        clearTimeout(cacheTimer);
+        if (!now) { cacheTimer = setTimeout(() => saveCache(true), 400); return; }
+        if (!me) return;
+        const info = {};
+        const people = {};
+        Object.keys(indexEntries).forEach(id => {
+            const ci = chatInfo[id];
+            if (!ci) return;
+            info[id] = ci;
+            ci.members.forEach(uid => { if (profiles[uid]) people[uid] = profiles[uid]; });
+        });
+        try {
+            localStorage.setItem("chatCache_" + me, JSON.stringify({ im: imEntries, dm: dmEntries, info: info, profiles: people }));
+        } catch (err) { /* storage full or unavailable */ }
+    }
+
+    async function refreshCached(uids, chatIds) {
+        await Promise.all(uids.map(async uid => {
+            try { profiles[uid] = toProfile(uid, (await db.ref("users/" + uid).once("value")).val()); } catch (err) { /* keep the cached one */ }
+        }));
+        await Promise.all(chatIds.filter(id => !isLegacy(id)).map(async id => {
+            try { await getChatInfo(id, true); } catch (err) { delete chatInfo[id]; }
+        }));
+        if (me) renderChatList();
     }
 
     /* ---------- open chat ---------- */
@@ -552,12 +598,18 @@
         picker.style.display = pane === "picker" ? "flex" : "none";
         chatView.style.display = pane === "chat" ? "flex" : "none";
         chatApp.classList.toggle("in-chat", pane !== "placeholder");
-        if (EMBED) {
-            try {
-                if (pane === "chat" && active) localStorage.setItem("chatPopoutChat", active.id);
-                else if (pane === "placeholder") localStorage.removeItem("chatPopoutChat");
-            } catch (err) { /* storage unavailable */ }
-        }
+    }
+
+    // The last chat opened, reopened on the next page (pop-out) or next visit (chat page).
+    const LAST_CHAT_KEY = "chatPopoutChat";
+    function lastChatId() {
+        try { return localStorage.getItem(LAST_CHAT_KEY) || ""; } catch (err) { return ""; }
+    }
+    function rememberChat(chatId) {
+        try {
+            if (chatId) localStorage.setItem(LAST_CHAT_KEY, chatId);
+            else localStorage.removeItem(LAST_CHAT_KEY);
+        } catch (err) { /* storage unavailable */ }
     }
 
     function closeActive() {
@@ -589,14 +641,20 @@
 
     async function openChat(chatId) {
         closeActive();
+        const fromSnap = !!snapEl && snapEl.dataset.chat === chatId;
+        if (!fromSnap) removeSnap();
+        rememberChat(chatId);
         showPane("chat");
         messageList.innerHTML = "";
         messageList.style.visibility = "";
+        messageList.style.display = fromSnap ? "none" : "";
         $("chat-locked").textContent = "This chat can't be unlocked on this device.";
         $("chat-locked").style.display = "none";
-        $("compose-row").style.display = "none";
-        $("chat-title").textContent = "Loading...";
-        $("chat-members").textContent = "";
+        if (!fromSnap) {
+            $("compose-row").style.display = "none";
+            $("chat-title").textContent = "Loading...";
+            $("chat-members").textContent = "";
+        }
 
         const current = { id: chatId, key: null, keys: null, lastDay: null, lastSender: null, lastTime: 0 };
         if (isLegacy(chatId)) {
@@ -628,6 +686,8 @@
         } catch (err) {
             console.error("Failed to open chat:", err);
             if (active !== current) return;
+            removeSnap();
+            $("compose-row").style.display = "none";
             if (!isLegacy(chatId)) $("chat-locked").textContent = "This chat can't be unlocked on this device. It unlocks after another member, or you on another device, opens it.";
             if (chatInfo[chatId]) renderHeader();
             $("chat-locked").style.display = "block";
@@ -668,19 +728,26 @@
         const restore = saved && saved.chatId === chatId ? saved : null;
         if (restore) {
             if (restore.draft && !composeInput.value) composeInput.value = restore.draft;
-            messageList.style.visibility = "hidden";
+            if (!fromSnap) messageList.style.visibility = "hidden";
         }
         const reveal = () => {
             if (active !== current || current.ready) return;
             current.ready = true;
+            removeSnap();
+            messageList.style.display = "";
             messageList.style.visibility = "";
         };
-        setTimeout(reveal, 3000);
+        setTimeout(() => {
+            if (active !== current || current.ready) return;
+            reveal();
+            messageList.scrollTop = messageList.scrollHeight;
+        }, 3000);
         current.messagesRef.once("value", () => {
             renderQueue.then(() => {
                 if (active !== current || current.ready) return;
-                if (restore && !restore.atBottom && restore.lastKey === lastMessageKey()) messageList.scrollTop = restore.top;
                 reveal();
+                if (restore && !restore.atBottom && restore.lastKey === lastMessageKey()) messageList.scrollTop = restore.top;
+                else messageList.scrollTop = messageList.scrollHeight;
                 saveView();
             });
         }, reveal);
@@ -795,16 +862,54 @@
         return items.length ? items[items.length - 1].dataset.key : "";
     }
 
-    function saveView() {
+    // withLook also keeps the drawn messages and header, so the next page can show them at once.
+    function saveView(withLook) {
         const chat = active;
         if (!chat || !chat.ready) return;
         const atBottom = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight < 4;
         const view = { chatId: chat.id, top: messageList.scrollTop, atBottom: atBottom, lastKey: lastMessageKey(), draft: composeInput.value };
+        const old = readView();
+        if (withLook === true) {
+            view.user = localStorage.getItem("username") || "";
+            view.html = messageList.innerHTML.length < 600000 ? messageList.innerHTML : "";
+            view.title = $("chat-title").textContent;
+            view.members = $("chat-members").textContent;
+            view.group = $("add-people-btn").style.display !== "none";
+        } else if (old && old.chatId === chat.id) {
+            ["user", "html", "title", "members", "group"].forEach(k => { if (k in old) view[k] = old[k]; });
+        }
         try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch (err) { /* storage unavailable */ }
     }
-    messageList.addEventListener("scroll", saveView, { passive: true });
-    composeInput.addEventListener("input", saveView);
-    window.addEventListener("pagehide", saveView);
+    messageList.addEventListener("scroll", () => saveView(), { passive: true });
+    composeInput.addEventListener("input", () => saveView());
+    window.addEventListener("pagehide", () => { saveView(true); saveCache(true); });
+
+    // The chat as the last page left it, shown until the live chat has loaded.
+    let snapEl = null;
+    function removeSnap() {
+        if (snapEl) { snapEl.remove(); snapEl = null; }
+    }
+    function paintSnapshot(chatId) {
+        const snap = readView();
+        if (!snap || !snap.html || snap.chatId !== chatId || !snap.user || snap.user !== localStorage.getItem("username")) return false;
+        snapEl = document.createElement("div");
+        snapEl.id = "message-snap";
+        snapEl.dataset.chat = chatId;
+        snapEl.innerHTML = snap.html;
+        snapEl.querySelectorAll("button").forEach(b => b.remove());
+        chatView.insertBefore(snapEl, messageList);
+        messageList.style.display = "none";
+        chatApp.style.display = "flex";
+        showPane("chat");
+        $("chat-title").textContent = snap.title || "";
+        $("chat-members").textContent = snap.members || "";
+        $("add-people-btn").style.display = snap.group ? "" : "none";
+        $("leave-btn").style.display = snap.group ? "" : "none";
+        if (snap.draft) composeInput.value = snap.draft;
+        $("compose-row").style.display = "flex";
+        snapEl.scrollTop = snap.atBottom ? snapEl.scrollHeight : snap.top;
+        return true;
+    }
 
     /* ---------- chat keys ---------- */
 
@@ -1043,6 +1148,7 @@
             await db.ref("imIndex/" + me + "/" + chat.id).remove();
             await db.ref("imChats/" + chat.id + "/members/" + me).remove();
             delete chatInfo[chat.id];
+            rememberChat("");
             showPane("placeholder");
         } catch (err) {
             console.error("Failed to leave chat:", err);
@@ -1051,6 +1157,9 @@
     });
 
     $("back-btn").addEventListener("click", () => {
+        rememberChat("");
+        removeSnap();
+        messageList.style.display = "";
         closeActive();
         showPane("placeholder");
         renderChatList();
@@ -1069,6 +1178,23 @@
         openChat(chatId);
     }
 
+    // The chat to reopen is gone from the live list (left, or removed): show the list instead.
+    function dropMissingStart(legacyList) {
+        if (!startChatId || isLegacy(startChatId) !== legacyList || indexEntries[startChatId]) return;
+        startChatId = null;
+        if (snapEl) {
+            removeSnap();
+            messageList.style.display = "";
+            showPane("placeholder");
+        }
+    }
+
+    // Chat.html?chat=<id> opens that chat; otherwise the chat opened last. It is drawn as the
+    // last page left it before the database has even answered.
+    const params = new URLSearchParams(window.location.search);
+    const firstChatId = params.get("chat") || (params.get("uid") ? "" : lastChatId());
+    if (firstChatId && localStorage.getItem("username")) paintSnapshot(firstChatId);
+
     auth.onAuthStateChanged(async (user) => {
         closeActive();
         if (indexRef) indexRef.off();
@@ -1077,6 +1203,8 @@
         dmEntries = {};
         if (!user) {
             me = null;
+            removeSnap();
+            messageList.style.display = "";
             loginWarning.style.display = "block";
             chatApp.style.display = "none";
             return;
@@ -1084,23 +1212,29 @@
         me = user.uid;
         loginWarning.style.display = "none";
 
-        try {
-            await DMCrypto.ensureKeyPair(me);
-        } catch (err) {
+        // Keys load alongside everything else; opening a chat waits for them.
+        DMCrypto.ensureKeyPair(me).catch(err => {
             console.error("Failed to set up encryption keys:", err);
+            closeActive();
+            removeSnap();
             loginWarning.textContent = "Couldn't set up your encryption keys. Reload to try again.";
             loginWarning.style.display = "block";
-            return;
-        }
+            chatApp.style.display = "none";
+        });
 
         chatApp.style.display = "flex";
-        showPane("placeholder");
-        // Chat.html?chat=<id> opens that chat; the popout reopens the chat it last showed.
-        const params = new URLSearchParams(window.location.search);
-        startChatId = params.get("chat");
-        if (!startChatId && EMBED) {
-            try { startChatId = localStorage.getItem("chatPopoutChat"); } catch (err) { /* storage unavailable */ }
-        }
+        if (!snapEl) showPane("placeholder");
+        startChatId = firstChatId || null;
+
+        const cached = loadCache();
+        Object.keys(cached.profiles).forEach(uid => { if (!profiles[uid]) profiles[uid] = cached.profiles[uid]; });
+        Object.keys(cached.info).forEach(id => { if (!chatInfo[id]) chatInfo[id] = cached.info[id]; });
+        imEntries = cached.im;
+        dmEntries = cached.dm;
+        mergeEntries();
+        renderChatList();
+        openStartChat();
+        refreshCached(Object.keys(cached.profiles), Object.keys(cached.info));
 
         indexRef = db.ref("imIndex/" + me);
         indexRef.on("value", (snap) => {
@@ -1108,6 +1242,7 @@
             mergeEntries();
             renderChatList();
             openStartChat();
+            dropMissingStart(false);
         });
         dmIndexRef = db.ref("dmIndex/" + me);
         dmIndexRef.on("value", (snap) => {
@@ -1115,7 +1250,11 @@
             mergeEntries();
             renderChatList();
             openStartChat();
-        }, (err) => console.warn("Older messages unavailable:", err.message));
+            dropMissingStart(true);
+        }, (err) => {
+            console.warn("Older messages unavailable:", err.message);
+            dropMissingStart(true);
+        });
 
         // Chat.html?uid=<user> starts (or reopens) a one-to-one chat with that user.
         const targetUID = params.get("uid");

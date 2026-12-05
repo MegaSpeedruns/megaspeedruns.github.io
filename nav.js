@@ -329,8 +329,8 @@
         popEl.classList.toggle("cp-min", state === "min");
         popEl.querySelector(".cp-minbtn").title = state === "min" ? "Restore" : "Minimize";
         popEl.querySelector(".cp-minbtn").innerHTML = state === "min" ? icon("M4 10l4-4 4 4") : icon("M3 8h10");
-        // The chat loads the first time the window is opened on this page.
-        if (state === "open" && !popEl.querySelector("iframe")) {
+        // The chat loads with the page even while minimized, so restoring it is instant.
+        if (!popEl.querySelector("iframe")) {
             const frame = document.createElement("iframe");
             frame.title = "Chat";
             frame.src = "Chat.html?embed=1";
