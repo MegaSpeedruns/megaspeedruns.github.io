@@ -36,7 +36,10 @@
         font-size: 2em;
         line-height: 1.25;
         overflow-wrap: anywhere;
-        text-shadow: 0 2px 8px color-mix(in srgb, var(--user-color) 30%, transparent);
+        background: linear-gradient(135deg, #1a2436 0%, #131d2f 100%);
+        border: 1px solid color-mix(in srgb, var(--user-color) 45%, transparent);
+        border-radius: 12px;
+        padding: 0.9rem 1.25rem;
     }
 
     .back-link {
@@ -76,7 +79,6 @@
         object-fit: cover;
         display: block;
         border: 2px solid var(--user-color);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--user-color) 18%, transparent);
     }
 
     .post .avatar {
