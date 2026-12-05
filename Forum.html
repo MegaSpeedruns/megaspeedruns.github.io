@@ -208,7 +208,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
     <script src="auth.js?v=14f80289"></script>
     <script src="dm-crypto.js?v=2c65ad70"></script>
-<script src="nav.js?v=12081feb"></script>
+<script src="nav.js?v=9c5fe891"></script>
 
     <script>
     window.addEventListener("DOMContentLoaded", () => {
@@ -272,6 +272,13 @@
         loadThreads(category);
     }
 
+// Forum text is written by users: always shown as plain text, never run as HTML.
+    function escapeHtml(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    
     async function getUsernameColor(username) {
         if (!username) return "#2563eb";
         try {
@@ -350,7 +357,7 @@
             const color = await getUsernameColor(data.author);
             const li = document.createElement("li");
             li.style.setProperty("--user-color", color);
-            li.innerHTML = `<strong>${data.title}</strong> — by <span style="color: ${color};">${data.author}</span>`;
+            li.innerHTML = `<strong>${escapeHtml(data.title)}</strong> — by <span style="color: ${escapeHtml(color)};">${escapeHtml(data.author)}</span>`;
             li.style.cursor = "pointer";
             if (data.timestamp) {
                 const stamp = document.createElement("span");

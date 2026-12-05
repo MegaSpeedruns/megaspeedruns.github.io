@@ -32,9 +32,79 @@
 
     h1 {
         color: var(--user-color);
-        margin-bottom: 1.5rem;
+        margin: 0.4rem 0 1.5rem;
         font-size: 2em;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
         text-shadow: 0 2px 8px color-mix(in srgb, var(--user-color) 30%, transparent);
+    }
+
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #94a3b8;
+        font-size: 0.9em;
+        font-weight: 600;
+        text-decoration: none;
+        transition: color 0.2s;
+    }
+
+    .back-link:hover {
+        color: var(--user-color);
+    }
+
+    .author-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .author {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        flex-wrap: wrap;
+    }
+
+    .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        border: 2px solid var(--user-color);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--user-color) 18%, transparent);
+    }
+
+    .post .avatar {
+        width: 44px;
+        height: 44px;
+    }
+
+    .author-name {
+        color: var(--user-color);
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .author-name:hover {
+        text-decoration: underline;
+    }
+
+    .post-date {
+        color: #64748b;
+        font-size: 0.8em;
+        font-weight: 400;
+    }
+
+    .post-body {
+        color: #cbd5e1;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
     }
 
     .post {
@@ -45,11 +115,20 @@
         padding: 1.5rem;
         border-radius: 12px;
         margin-bottom: 2rem;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 18px color-mix(in srgb, var(--user-color) 12%, transparent);
     }
 
     .post-author {
         font-weight: 600;
+        padding-bottom: 0.9rem;
         margin-bottom: 1rem;
+        border-bottom: 1px solid color-mix(in srgb, var(--user-color) 25%, transparent);
+    }
+
+    #thread-content {
+        margin: 0;
+        font-size: 1.05em;
+        color: #e2e8f0;
     }
 
     .replies {
@@ -59,15 +138,45 @@
     .replies h2 {
         color: var(--user-color);
         font-size: 1.3em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .reply-count {
+        font-size: 0.7em;
+        font-weight: 700;
+        color: #e2e8f0;
+        background: color-mix(in srgb, var(--user-color) 30%, transparent);
+        border: 1px solid color-mix(in srgb, var(--user-color) 55%, transparent);
+        border-radius: 999px;
+        padding: 1px 9px;
+    }
+
+    .no-replies {
+        color: #64748b;
+        font-style: italic;
     }
 
     .reply {
         --user-color: #2563eb;
         background: linear-gradient(135deg, #111b2e 0%, #0f172a 100%);
+        border: 1px solid rgba(148, 163, 184, 0.08);
         border-left: 3px solid var(--user-color);
-        padding: 1rem;
-        margin-top: 1rem;
+        padding: 0.9rem 1rem 1rem;
+        margin-top: 0.75rem;
         border-radius: 8px;
+        transition: border-color 0.2s, background 0.2s;
+    }
+
+    .reply:hover {
+        border-color: color-mix(in srgb, var(--user-color) 35%, transparent);
+        border-left-color: var(--user-color);
+        background: linear-gradient(135deg, #14203a 0%, #101a30 100%);
+    }
+
+    .reply .post-body {
+        margin: 0.35rem 0 0 46px;
     }
 
     .reply-box {
@@ -75,9 +184,17 @@
         display: none;
         margin-top: 1.5rem;
         background: linear-gradient(135deg, #182234 0%, #121c2e 100%);
-        padding: 1.5rem;
+        padding: 1.25rem;
         border-radius: 12px;
-        border: 1px solid var(--user-color);
+        border: 1px solid color-mix(in srgb, var(--user-color) 45%, transparent);
+        text-align: right;
+    }
+
+    .reply-box .input {
+        min-height: 90px;
+        resize: vertical;
+        text-align: left;
+        line-height: 1.5;
     }
 
     .input {
@@ -138,8 +255,20 @@
         transition: background-color 0.2s ease;
     }
 
+    .remove-btn {
+        opacity: 0.45;
+        transition: opacity 0.2s, background-color 0.2s, color 0.2s;
+    }
+
+    .post:hover .remove-btn,
+    .reply:hover .remove-btn {
+        opacity: 1;
+    }
+
     .remove-btn:hover {
-        background: rgba(148, 163, 184, 0.4);
+        background: rgba(239, 68, 68, 0.3);
+        border-color: rgba(239, 68, 68, 0.6);
+        color: #fecaca;
         box-shadow: none;
         transform: none;
     }
@@ -165,6 +294,7 @@
         main {
             margin: 1rem;
             padding: 1rem;
+            width: auto;
         }
 
         h1 {
@@ -173,6 +303,10 @@
 
         .post, .reply-box {
             padding: 1rem;
+        }
+
+        .reply .post-body {
+            margin-left: 0;
         }
     }
 </style>
@@ -200,10 +334,11 @@
         </div>
     </header>
     <main>
+        <a href="Forum.html" class="back-link">&larr; Forums</a>
         <h1 id="thread-title">Loading...</h1>
         <div class="post">
             <div class="post-author" id="thread-author"></div>
-            <p id="thread-content"></p>
+            <p id="thread-content" class="post-body"></p>
         </div>
 
         <div class="replies" id="replies"></div>
@@ -229,7 +364,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
     <script src="auth.js?v=14f80289"></script>
     <script src="dm-crypto.js?v=2c65ad70"></script>
-<script src="nav.js?v=12081feb"></script>
+<script src="nav.js?v=9c5fe891"></script>
 
 <script>
     const params = new URLSearchParams(window.location.search);
@@ -241,6 +376,13 @@
     const repliesEl = document.getElementById("replies");
     const replyBox = document.getElementById("reply-box");
     const loginWarning = document.getElementById("login-warning");
+
+// Forum text is written by users: always shown as plain text, never run as HTML.
+function escapeHtml(value) {
+    return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
 
 let currentUser = null;
 let threadData = null;
@@ -371,17 +513,14 @@ async function loadThread() {
     document.querySelector(".post").style.setProperty("--user-color", color);
 
     authorEl.innerHTML = `
-        <div id="thread-author-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div style="display:flex;align-items:center;gap:10px;">
-                <a href="Profile.html?uid=${uid || ''}" style="text-decoration:none;">
-                    <img src="${profileImage}" alt="${data.author}"
-                        style="width:40px;height:40px;border-radius:50%;border:2px solid ${color};object-fit:cover;cursor:pointer;">
+        <div id="thread-author-row" class="author-row">
+            <div class="author">
+                <a href="Profile.html?uid=${encodeURIComponent(uid || '')}">
+                    <img class="avatar" src="${escapeHtml(profileImage)}" alt="${escapeHtml(data.author)}"
+                        onerror="this.onerror=null;this.src='Default_Avatar.png';">
                 </a>
-                <a href="Profile.html?uid=${uid || ''}"
-                    style="color:${color};font-weight:bold;text-decoration:none;cursor:pointer;">
-                    ${data.author}
-                </a>
-                <span style="color:#64748b;font-size:0.8em;">${SiteDates.full(data.timestamp)}</span>
+                <a class="author-name" href="Profile.html?uid=${encodeURIComponent(uid || '')}">${escapeHtml(data.author)}</a>
+                <span class="post-date">${SiteDates.full(data.timestamp)}</span>
             </div>
         </div>
     `;
@@ -428,6 +567,10 @@ async function loadReplies() {
     latestReplies = replies;
     markThreadSeen();
 
+    repliesEl.innerHTML = replies.length
+        ? `<h2>Replies <span class="reply-count">${replies.length}</span></h2>`
+        : `<h2>Replies</h2><p class="no-replies">No replies yet.</p>`;
+
     const profileCache = {};
 
     for (const reply of replies) {
@@ -448,24 +591,17 @@ async function loadReplies() {
         div.style.setProperty("--user-color", color);
 
         div.innerHTML = `
-            <div id="reply-row-${reply.key}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    <a href="Profile.html?uid=${uid || ''}" style="text-decoration:none;">
-                        <img src="${profileImage}"
-                             alt="${reply.author}"
-                             style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid ${color};"
+            <div id="reply-row-${escapeHtml(reply.key)}" class="author-row">
+                <div class="author">
+                    <a href="Profile.html?uid=${encodeURIComponent(uid || '')}">
+                        <img class="avatar" src="${escapeHtml(profileImage)}" alt="${escapeHtml(reply.author)}"
                              onerror="this.onerror=null;this.src='Default_Avatar.png';">
                     </a>
-                    <a href="Profile.html?uid=${uid || ''}"
-                       style="color:${color};font-weight:bold;text-decoration:none;">
-                        ${reply.author}
-                    </a>
-                    <span style="color:#64748b;font-size:0.8em;">${SiteDates.full(reply.timestamp)}</span>
+                    <a class="author-name" href="Profile.html?uid=${encodeURIComponent(uid || '')}">${escapeHtml(reply.author)}</a>
+                    <span class="post-date">${SiteDates.full(reply.timestamp)}</span>
                 </div>
             </div>
-            <div style="margin-left:42px;color:#ccc;">
-                ${reply.content}
-            </div>
+            <div class="post-body">${escapeHtml(reply.content)}</div>
         `;
 
         const currentUsername = localStorage.getItem("username");
@@ -486,7 +622,7 @@ async function loadReplies() {
                 }
             };
 
-            div.querySelector(`#reply-row-${reply.key}`).appendChild(delBtn);
+            div.querySelector(".author-row").appendChild(delBtn);
         }
 
         repliesEl.appendChild(div);
