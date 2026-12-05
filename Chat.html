@@ -365,7 +365,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
     <script src="auth.js?v=14f80289"></script>
-    <script src="dm-crypto.js?v=f352913a"></script>
+    <script src="dm-crypto.js?v=2c65ad70"></script>
     <script src="nav.js?v=46e56688"></script>
 
     <script>
@@ -591,6 +591,8 @@
         closeActive();
         showPane("chat");
         messageList.innerHTML = "";
+        messageList.style.visibility = "";
+        $("chat-locked").textContent = "This chat can't be unlocked on this device.";
         $("chat-locked").style.display = "none";
         $("compose-row").style.display = "none";
         $("chat-title").textContent = "Loading...";
@@ -621,10 +623,12 @@
                 if (active !== current) return;
                 if (!wrappedSnap.exists()) throw new Error("No key stored for this member");
                 current.key = await DMCrypto.unwrapChatKey(me, wrappedSnap.val());
+                repairChatKeys(current);
             }
         } catch (err) {
             console.error("Failed to open chat:", err);
             if (active !== current) return;
+            if (!isLegacy(chatId)) $("chat-locked").textContent = "This chat can't be unlocked on this device. It unlocks after another member, or you on another device, opens it.";
             if (chatInfo[chatId]) renderHeader();
             $("chat-locked").style.display = "block";
             return;
@@ -658,6 +662,28 @@
             const el = messageList.querySelector('[data-key="' + snap.key + '"]');
             if (el) el.remove();
         });
+
+        // Same chat as the last page: show it as it was, unless a message arrived since.
+        const saved = readView();
+        const restore = saved && saved.chatId === chatId ? saved : null;
+        if (restore) {
+            if (restore.draft && !composeInput.value) composeInput.value = restore.draft;
+            messageList.style.visibility = "hidden";
+        }
+        const reveal = () => {
+            if (active !== current || current.ready) return;
+            current.ready = true;
+            messageList.style.visibility = "";
+        };
+        setTimeout(reveal, 3000);
+        current.messagesRef.once("value", () => {
+            renderQueue.then(() => {
+                if (active !== current || current.ready) return;
+                if (restore && !restore.atBottom && restore.lastKey === lastMessageKey()) messageList.scrollTop = restore.top;
+                reveal();
+                saveView();
+            });
+        }, reveal);
         if (!window.__chatPopoutHidden) composeInput.focus();
     }
 
@@ -756,6 +782,48 @@
         if (nearBottom || msg.senderUID === me) messageList.scrollTop = messageList.scrollHeight;
     }
 
+    /* ---------- keep the view between pages ---------- */
+
+    const VIEW_KEY = "chatView";
+
+    function readView() {
+        try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); } catch (err) { return null; }
+    }
+
+    function lastMessageKey() {
+        const items = messageList.querySelectorAll("[data-key]");
+        return items.length ? items[items.length - 1].dataset.key : "";
+    }
+
+    function saveView() {
+        const chat = active;
+        if (!chat || !chat.ready) return;
+        const atBottom = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight < 4;
+        const view = { chatId: chat.id, top: messageList.scrollTop, atBottom: atBottom, lastKey: lastMessageKey(), draft: composeInput.value };
+        try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch (err) { /* storage unavailable */ }
+    }
+    messageList.addEventListener("scroll", saveView, { passive: true });
+    composeInput.addEventListener("input", saveView);
+    window.addEventListener("pagehide", saveView);
+
+    /* ---------- chat keys ---------- */
+
+    // A member whose copy of the chat key was made for an older key of theirs (their new device
+    // had to make a new key) can't open the chat; anyone who can open it gives them a fresh copy.
+    async function repairChatKeys(chat) {
+        try {
+            const keys = (await db.ref("imChats/" + chat.id + "/keys").once("value")).val() || {};
+            for (const uid of chatInfo[chat.id].members) {
+                const pub = await DMCrypto.getPublicKeyRawFor(uid);
+                if (!pub) continue;
+                if (keys[uid] && keys[uid].forKey === DMCrypto.keyIdOf(pub)) continue;
+                await db.ref("imChats/" + chat.id + "/keys/" + uid).set(await DMCrypto.wrapChatKey(me, chat.key, pub));
+            }
+        } catch (err) {
+            console.warn("Couldn't refresh chat keys:", err);
+        }
+    }
+
     /* ---------- send ---------- */
 
     async function sendMessage() {
@@ -768,19 +836,23 @@
             const now = Date.now();
             await db.ref(chat.base + "/messages").push({ senderUID: me, ciphertext, iv, timestamp: now });
             composeInput.value = "";
+            saveView();
 
             // Bump the chat in everyone's list; everyone else's unread number goes up by one.
-            const updates = {};
+            // One write per member, so one list that can't be updated doesn't stop the others.
             const members = chatInfo[chat.id].members;
-            members.forEach(uid => {
-                updates[chat.indexPath(uid) + "/updatedAt"] = now;
-                if (uid !== me) updates[chat.indexPath(uid) + "/unread"] = firebase.database.ServerValue.increment(1);
-                if (isLegacy(chat.id)) updates[chat.indexPath(uid) + "/otherUID"] = members.find(other => other !== uid);
+            const results = await Promise.allSettled(members.map(uid => {
+                const entry = { updatedAt: now };
+                if (uid !== me) entry.unread = firebase.database.ServerValue.increment(1);
+                if (isLegacy(chat.id)) entry.otherUID = members.find(other => other !== uid);
+                return db.ref(chat.indexPath(uid)).update(entry);
+            }));
+            results.forEach((r, i) => {
+                if (r.status === "rejected") console.warn("Sent, but couldn't update the chat list of " + members[i] + ":", r.reason);
             });
-            await db.ref().update(updates);
         } catch (err) {
             console.error("Failed to send message:", err);
-            alert("Failed to send message. Please try again.");
+            alert("Failed to send message: " + ((err && err.message) || err));
         } finally {
             sendBtn.disabled = false;
             composeInput.focus();
@@ -914,7 +986,7 @@
         const keys = { [me]: await DMCrypto.wrapChatKey(me, chatKey, myPublic) };
         for (const profile of others) {
             members[profile.uid] = true;
-            keys[profile.uid] = await DMCrypto.wrapChatKey(me, chatKey, profile.publicKey);
+            keys[profile.uid] = await DMCrypto.wrapChatKey(me, chatKey, (await DMCrypto.getPublicKeyRawFor(profile.uid)) || profile.publicKey);
         }
 
         await db.ref("imChats/" + chatId).set({
@@ -933,7 +1005,7 @@
         const chat = active;
         const now = Date.now();
         for (const profile of pickerSelected) {
-            const wrapped = await DMCrypto.wrapChatKey(me, chat.key, profile.publicKey);
+            const wrapped = await DMCrypto.wrapChatKey(me, chat.key, (await DMCrypto.getPublicKeyRawFor(profile.uid)) || profile.publicKey);
             await db.ref("imChats/" + chat.id + "/members/" + profile.uid).set(true);
             await db.ref("imChats/" + chat.id + "/keys/" + profile.uid).set(wrapped);
             await db.ref("imIndex/" + profile.uid + "/" + chat.id + "/updatedAt").set(now);
