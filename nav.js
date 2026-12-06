@@ -133,7 +133,10 @@
     document.addEventListener("pointerdown", unlockAudio);
     document.addEventListener("keydown", unlockAudio);
 
+    const SOUND_KEY = "chatSound";   // "on" when the user turned it on; muted by default
+    function soundOn() { try { return localStorage.getItem(SOUND_KEY) === "on"; } catch (err) { return false; } }
     function playMessageSound() {
+        if (!soundOn()) return;
         try {
             unlockAudio();
             if (!audioCtx || audioCtx.state !== "running") return;
@@ -288,6 +291,7 @@
             '<div class="cp-bar" title="Chat">'
             + '<span class="cp-title">Chat</span>'
             + '<button type="button" class="cp-full" title="Open chat page">' + icon("M9 2h5v5M7 14H2V9M14 2 9.5 6.5M2 14l4.5-4.5") + '</button>'
+            + '<button type="button" class="cp-sound"></button>'
             + '<button type="button" class="cp-minbtn" title="Minimize">' + icon("M3 8h10") + '</button>'
             + '<button type="button" class="cp-close" title="Close">' + icon("M4 4l8 8M12 4l-8 8") + '</button>'
             + '</div><div class="cp-body"></div>';
@@ -298,6 +302,20 @@
         // Stopped here: the button swaps its own icon, so the bar would no longer see the click came from a button.
         popEl.querySelector(".cp-minbtn").addEventListener("click", (e) => { e.stopPropagation(); ChatPopout.toggleMinimized(); });
         popEl.querySelector(".cp-close").addEventListener("click", () => ChatPopout.close());
+        const soundBtn = popEl.querySelector(".cp-sound");
+        const renderSound = () => {
+            const on = soundOn();
+            soundBtn.title = on ? "Mute chat sound" : "Unmute chat sound";
+            soundBtn.setAttribute("aria-pressed", String(on));
+            soundBtn.innerHTML = icon("M2 6v4h2l9 3.5V2.5L4 6H2ZM5 10l1.2 3.5" + (on ? "" : "M1.5 1.5l13 13"));
+            soundBtn.style.opacity = on ? "1" : ".55";
+        };
+        renderSound();
+        soundBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            try { localStorage.setItem(SOUND_KEY, soundOn() ? "off" : "on"); } catch (err) { /* storage unavailable */ }
+            renderSound();
+        });
         popEl.querySelector(".cp-full").addEventListener("click", () => {
             let chatId = "";
             try { chatId = localStorage.getItem("chatPopoutChat") || ""; } catch (err) { /* storage unavailable */ }
